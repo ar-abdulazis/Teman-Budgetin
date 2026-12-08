@@ -1,0 +1,440 @@
+# PRD — Teman Budgetin
+
+## 1. Ringkasan Produk
+
+**Teman Budgetin** adalah aplikasi Android untuk membantu individu dan keluarga mencatat, memahami, dan merencanakan keuangan rumah tangga. Aplikasi menyatukan pencatatan pemasukan dan pengeluaran, anggaran, utang, aset keluarga, target dana, daftar belanja, laporan, serta saran berdasarkan data yang tercatat.
+
+Aplikasi menyajikan kondisi keuangan dengan grafik yang mudah dipahami, termasuk grafik donat untuk komposisi pengeluaran dan grafik garis untuk tren arus kas. Analisis membantu pengguna melihat pola dan pilihan yang dapat dipertimbangkan, tetapi tidak menjanjikan kondisi keuangan tertentu atau menggantikan penasihat keuangan profesional.
+
+**Platform awal:** Android  
+**Bahasa awal:** Bahasa Indonesia  
+**Nama produk:** Teman Budgetin  
+**Pengguna utama:** Individu dan keluarga yang mengatur anggaran rumah tangga
+
+## 2. Masalah yang Ingin Diselesaikan
+
+- Catatan pemasukan dan pengeluaran sering tersebar di berbagai tempat.
+- Pengguna kesulitan membandingkan rencana anggaran dengan pengeluaran aktual.
+- Tagihan, utang, target tabungan, dan aset keluarga tidak terlihat dalam satu gambaran.
+- Pengguna sulit mengenali kategori pengeluaran yang naik atau pola arus kas yang berisiko.
+- Daftar belanja harian, mingguan, dan bulanan jarang terhubung dengan catatan pengeluaran.
+- Laporan keuangan sulit disiapkan untuk evaluasi keluarga.
+
+## 3. Tujuan Produk
+
+- Memudahkan pencatatan transaksi dan aktivitas anggaran.
+- Menunjukkan ringkasan kondisi kas, anggaran, utang, aset, dan target dana.
+- Membantu pengguna mengenali tren, selisih anggaran, dan risiko arus kas.
+- Memberi saran yang transparan, relevan, dan dapat ditindaklanjuti.
+- Membuat laporan dapat diekspor dengan format yang sesuai.
+- Mendukung pengelolaan keluarga dengan privasi dan kendali berbagi yang jelas.
+
+### Bukan tujuan versi awal
+
+- Mengakses rekening bank secara otomatis tanpa integrasi resmi dan persetujuan.
+- Menjadi bank, dompet digital, pemberi pinjaman, atau platform investasi.
+- Menjamin penghasilan, penghematan, atau hasil keuangan tertentu.
+- Menjual data transaksi atau target keuangan pengguna.
+- Memberi rekomendasi investasi personal.
+
+## 4. Pengguna Sasaran
+
+- **Individu:** ingin memahami pengeluaran dan mengatur anggaran.
+- **Pasangan atau keluarga:** ingin merencanakan keuangan bersama dan mengelola kebutuhan rumah tangga.
+- **Pencatat anggaran:** terbiasa membuat kategori, target, dan laporan.
+- **Pemula:** ingin mulai dari pencatatan sederhana tanpa harus memahami istilah keuangan rumit.
+
+## 5. Prinsip Produk
+
+1. **Jelas:** setiap angka, grafik, dan rekomendasi dapat ditelusuri ke data yang mendasarinya.
+2. **Aman dan privat:** data keuangan hanya dapat dilihat oleh pemilik atau anggota keluarga yang diberi akses.
+3. **Tidak menghakimi:** pesan tidak menyalahkan pengguna karena pengeluaran atau target yang belum tercapai.
+4. **Berbasis data:** aplikasi membedakan fakta tercatat, estimasi, dan saran.
+5. **Kendali di tangan pengguna:** pengguna dapat mengubah, mengekspor, berbagi, dan menghapus datanya.
+6. **Mudah dipakai:** pencatatan rutin dapat dilakukan dalam beberapa langkah.
+
+## 6. Navigasi Utama
+
+Gunakan lima tab:
+
+1. **Dasbor**
+2. **Transaksi**
+3. **Anggaran**
+4. **Tujuan**
+5. **Lainnya**
+
+Di **Lainnya** tersedia utang, aset keluarga, daftar belanja, laporan, keluarga, profil, dan pengaturan.
+
+## 7. Fitur Produk
+
+### 7.1 Dasbor
+
+Menampilkan:
+
+- Saldo awal dan estimasi saldo saat ini berdasarkan transaksi tercatat.
+- Total pemasukan dan pengeluaran dalam rentang waktu terpilih.
+- Selisih antara anggaran dan pengeluaran aktual.
+- Grafik donat komposisi pengeluaran berdasarkan kategori.
+- Grafik garis tren pemasukan, pengeluaran, dan arus kas.
+- Tagihan atau cicilan mendatang.
+- Progres target dana.
+- Peringatan yang perlu perhatian.
+- Tombol cepat **Tambah Pemasukan** dan **Tambah Pengeluaran**.
+
+Rentang waktu: mingguan, bulanan, tahunan, dan rentang kustom. Semua grafik harus menjelaskan periode dan sumber angka yang ditampilkan.
+
+### 7.2 Pemasukan dan pengeluaran
+
+Pengguna dapat menambahkan transaksi dengan:
+
+- Jenis: pemasukan atau pengeluaran.
+- Nominal dan mata uang.
+- Kategori dan subkategori.
+- Tanggal transaksi.
+- Akun atau sumber dana, misalnya tunai, rekening, atau dompet.
+- Catatan dan lampiran opsional.
+- Transaksi berulang opsional.
+- Penanda kebutuhan, keinginan, atau kewajiban.
+
+Kategori awal dapat diedit pengguna. Pengguna juga dapat mencari, menyaring, mengubah, dan menghapus transaksi.
+
+**Pencatatan otomatis:** aplikasi dapat mengelompokkan transaksi dari file yang diimpor atau data yang dimasukkan, tetapi pengguna tetap diminta memeriksa hasil sebelum transaksi disimpan. Pada MVP, jangan mengklaim transaksi diambil otomatis dari bank.
+
+### 7.3 Anggaran dan tracking keuangan
+
+- Anggaran bulanan per kategori.
+- Perbandingan anggaran dengan aktual.
+- Indikator sisa anggaran dan persentase penggunaan.
+- Peringatan saat kategori mendekati atau melewati batas.
+- Opsi membawa sisa atau kekurangan ke bulan berikutnya.
+- Perbandingan periode untuk melihat perubahan.
+- Ringkasan arus kas: pemasukan dikurangi pengeluaran.
+
+### 7.4 Analisis pemasukan dan pengeluaran
+
+Aplikasi memberikan analisis seperti:
+
+- Kategori pengeluaran yang naik dibanding periode sebelumnya.
+- Pengeluaran berulang yang akan datang.
+- Kategori yang melampaui anggaran.
+- Perkiraan saldo akhir periode berdasarkan pemasukan dan pola pengeluaran yang tercatat.
+- Selisih antara rencana dan aktual.
+- Peluang mengurangi pengeluaran nonprioritas berdasarkan aturan yang dipilih pengguna.
+- Perubahan pemasukan dan dampaknya pada anggaran.
+
+Setiap analisis menampilkan:
+
+- Rentang tanggal.
+- Angka yang digunakan.
+- Cara perhitungan secara ringkas.
+- Label **tercatat**, **estimasi**, atau **saran**.
+- Catatan bila data belum cukup atau tidak lengkap.
+- Tombol untuk melihat transaksi sumber.
+
+Aplikasi tidak membuat klaim seperti “keuangan keluarga pasti stabil” atau “pendapatan akan meningkat”. Gunakan bahasa seperti “berdasarkan catatan bulan ini, kategori X naik 12%” dan “Anda dapat mempertimbangkan meninjau anggaran kategori Y”.
+
+### 7.5 Utang dan piutang
+
+Pengguna dapat mencatat:
+
+- Jenis: utang atau piutang.
+- Nama pihak terkait.
+- Nominal awal dan sisa.
+- Tanggal mulai dan jatuh tempo.
+- Jadwal pembayaran.
+- Bunga atau biaya jika diketahui, dengan input manual.
+- Catatan pembayaran dan status lunas.
+- Pengingat jatuh tempo.
+
+Data utang bersifat privat secara bawaan. Pengguna memilih apakah akan membagikannya kepada anggota keluarga.
+
+### 7.6 Aset dan inventaris keluarga
+
+Pengguna dapat mencatat aset seperti kendaraan, komputer, peralatan rumah, atau properti.
+
+Informasi opsional:
+
+- Nama dan kategori aset.
+- Pemilik atau anggota keluarga terkait.
+- Tanggal pembelian dan harga pembelian.
+- Perkiraan nilai saat ini yang diisi pengguna.
+- Dokumen atau catatan kepemilikan.
+- Garansi, jatuh tempo pajak, servis, atau pengingat lainnya.
+
+Aplikasi dapat menampilkan estimasi nilai total aset, tetapi tidak menilai harga pasar secara otomatis. Nilai bersih rumah tangga dapat ditampilkan sebagai estimasi aset dikurangi sisa utang yang tercatat.
+
+### 7.7 Dana goals atau target
+
+Pengguna dapat membuat target seperti dana darurat, pendidikan, ibadah, haji, liburan, atau pembelian barang.
+
+Setiap target memiliki:
+
+- Nama dan kategori.
+- Nominal sasaran.
+- Saldo terkumpul.
+- Tanggal target opsional.
+- Kontribusi rutin opsional.
+- Akun atau sumber dana opsional.
+- Progres dan simulasi sederhana.
+
+Aplikasi dapat menghitung kebutuhan kontribusi rata-rata berdasarkan target dan tanggal, dengan label **estimasi**. Pengguna dapat menyesuaikan jumlah atau tenggat.
+
+### 7.8 Daftar belanja
+
+- Daftar belanja harian, mingguan, dan bulanan.
+- Item, jumlah, perkiraan harga, dan kategori.
+- Status sudah dibeli atau belum.
+- Total estimasi dan total aktual.
+- Tindakan **Catat sebagai pengeluaran** setelah pembelian.
+- Pengguna dapat membuat daftar berulang atau menggunakan daftar sebelumnya.
+
+### 7.9 Laporan dan ekspor
+
+Laporan dapat memuat:
+
+- Pemasukan dan pengeluaran.
+- Pengeluaran per kategori.
+- Anggaran dan selisih.
+- Arus kas.
+- Utang dan pembayaran.
+- Aset dan nilai yang dicatat.
+- Progres target dana.
+- Daftar transaksi untuk rentang tanggal tertentu.
+
+Filter: mingguan, bulanan, tahunan, kategori, akun, dan rentang kustom.
+
+Format ekspor:
+
+- PDF untuk laporan yang siap dibaca atau dibagikan.
+- Excel (.xlsx) dan CSV untuk diolah lebih lanjut.
+- Google Sheets melalui koneksi akun Google dan persetujuan akses.
+
+Pilihan format ekspor tidak dibatasi berdasarkan apakah pengguna mendaftar memakai email atau nomor telepon. Integrasi Google Sheets meminta pengguna menghubungkan akun Google secara eksplisit.
+
+### 7.10 Saran dan pengingat
+
+Saran dan pengingat dapat mencakup:
+
+- Tagihan atau cicilan mendatang.
+- Anggaran kategori yang hampir habis.
+- Pengeluaran rutin yang meningkat.
+- Target dana yang belum menerima kontribusi sesuai jadwal.
+- Saran meninjau kategori yang meningkat.
+- Pengingat mencatat transaksi.
+- Saran umum untuk mengeksplorasi peluang pemasukan tambahan.
+
+Saran kerja sampingan harus disajikan sebagai ide umum atau daftar sumber belajar, bukan klaim penghasilan atau rekomendasi pekerjaan yang dijamin berhasil. Pengguna dapat mengatur frekuensi, jenis, dan waktu notifikasi.
+
+### 7.11 Profil dan pengaturan
+
+- Profil dan metode masuk.
+- Pengaturan keluarga dan akses anggota.
+- Mata uang utama.
+- Zona waktu dan format tanggal.
+- Kategori dan akun.
+- Tema terang, gelap, atau mengikuti perangkat.
+- Pengaturan privasi dan notifikasi.
+- Ekspor, pencadangan, dan penghapusan akun.
+
+## 8. Desain UI/UX
+
+### Arah visual
+
+Gunakan gaya **minimalis dengan nuansa soft neumorphism**. Efek timbul atau cekung hanya menjadi aksen pada kartu dan kontrol; jangan sampai tombol atau teks kehilangan kontras.
+
+**Mode terang:**
+
+- Latar abu hangat atau putih gading.
+- Permukaan kartu sedikit lebih terang dari latar.
+- Aksen hijau teal atau hijau hutan untuk tindakan positif.
+- Biru untuk informasi, jingga untuk peringatan, merah untuk risiko atau tindakan destruktif.
+
+**Mode gelap:**
+
+- Latar charcoal atau biru malam, bukan hitam pekat.
+- Kartu menggunakan tingkat permukaan yang sedikit lebih terang.
+- Warna aksen tetap terbaca dan tidak menyilaukan.
+
+### Grafik dan komponen
+
+- Grafik donat: komposisi pengeluaran per kategori dengan legenda dan nominal.
+- Grafik garis: tren pemasukan, pengeluaran, dan arus kas per hari, minggu, atau bulan.
+- Grafik batang: anggaran dibanding aktual.
+- Setiap grafik memiliki label teks dan akses ke tabel data; jangan mengandalkan warna saja.
+- Uang selalu ditampilkan dengan simbol mata uang dan pemisah angka yang sesuai.
+- Sediakan skeleton loading, keadaan kosong, kesalahan, dan data belum lengkap.
+
+### Aksesibilitas
+
+- Ukuran teks dapat diperbesar.
+- Kontras teks dan tombol memadai.
+- Ikon penting memiliki label.
+- Grafik menyertakan ringkasan teks.
+- Jangan mengandalkan warna saja untuk membedakan pemasukan dan pengeluaran.
+- Hormati pengaturan pengurangan gerakan perangkat.
+
+## 9. Privasi, Keamanan, dan Kepercayaan
+
+Data keuangan dan aset keluarga tergolong sensitif. Persyaratan produk:
+
+- Setiap pengguna hanya dapat membaca dan mengubah datanya sendiri, kecuali akses keluarga diberikan secara eksplisit.
+- Berbagi keluarga menggunakan undangan dan persetujuan; tidak ada berbagi otomatis.
+- Data transaksi, utang, aset, dan target dipisahkan dengan aturan akses yang sesuai.
+- Gunakan Firebase Authentication serta Firestore Security Rules berbasis identitas pengguna.
+- Jangan menyimpan kata sandi rekening atau kredensial bank.
+- Jangan memasukkan data finansial sensitif ke prompt Gemini tanpa kebutuhan, persetujuan, dan penjelasan yang sesuai.
+- Tampilkan cara ekspor, pencadangan, pencabutan akses, dan penghapusan akun.
+- Jangan menjual data transaksi atau memakai data sensitif untuk penargetan iklan.
+- Siapkan kebijakan privasi yang menjelaskan data yang disimpan, tujuan penggunaan, retensi, dan penghapusan.
+- Sebelum rilis publik, tinjau keamanan dan kewajiban kebijakan untuk negara yang ditargetkan.
+
+## 10. Model Pendapatan
+
+### Rekomendasi: freemium dengan langganan Premium
+
+**Gratis:**
+
+- Pencatatan transaksi manual.
+- Dasbor dan grafik dasar.
+- Anggaran sederhana.
+- Satu atau beberapa target dana.
+- Laporan dasar dan ekspor CSV/PDF.
+- Penggunaan pribadi.
+
+**Premium:**
+
+- Anggota keluarga tambahan dan pengaturan akses.
+- Anggaran dan target tanpa batas.
+- Laporan lanjutan dan ekspor Excel/Google Sheets.
+- Pengingat dan analisis periode lebih lengkap.
+- Impor file transaksi dan kategorisasi berbantuan.
+- Pencadangan atau sinkronisasi lanjutan jika tersedia.
+
+**Pilihan tambahan:**
+
+- Donasi sukarela sebagai dukungan, bukan pengganti model bisnis utama.
+- Iklan terbatas pada area non-sensitif di paket gratis, dengan opsi Premium tanpa iklan.
+
+Hindari iklan di halaman transaksi, utang, aset, atau laporan. Jangan menjual data pengguna. Biaya dan manfaat Premium harus dijelaskan sebelum pengguna berlangganan.
+
+## 11. Cakupan MVP
+
+### Wajib tersedia
+
+- Onboarding, profil, dan pengaturan mata uang.
+- Dasbor dengan grafik donat, grafik garis, dan ringkasan angka.
+- Input transaksi pemasukan dan pengeluaran.
+- Kategori, akun, filter waktu, dan pencarian.
+- Anggaran kategori dan perbandingan aktual.
+- Tracking utang dan pembayaran.
+- Target dana.
+- Daftar belanja yang dapat direkap menjadi pengeluaran.
+- Laporan dasar dan ekspor CSV/PDF.
+- Tema terang dan gelap.
+- Analisis berbasis aturan dengan sumber angka yang bisa dibuka.
+- Autentikasi dan aturan keamanan per pengguna.
+
+### Setelah MVP
+
+- Google Sheets.
+- Ekspor Excel yang lebih lengkap.
+- Inventaris aset dan estimasi nilai bersih.
+- Keuangan keluarga dengan undangan anggota dan peran.
+- Impor mutasi bank dari CSV atau Excel.
+- Pengingat pintar dan analisis lebih rinci.
+- Sinkronisasi transaksi bank hanya jika integrasi resmi tersedia dan disetujui.
+
+## 12. Kebutuhan Pengguna dan Kriteria Penerimaan
+
+### Mencatat transaksi
+
+**Sebagai pengguna, saya ingin mencatat pemasukan atau pengeluaran dengan cepat.**
+
+- Pengguna dapat menyimpan transaksi dengan nominal, tanggal, jenis, dan kategori.
+- Transaksi langsung tercermin pada ringkasan periode.
+- Pengguna dapat mengedit atau menghapus transaksi.
+- Aplikasi meminta konfirmasi sebelum penghapusan.
+
+### Melihat analisis
+
+**Sebagai pengguna, saya ingin memahami perubahan pengeluaran saya.**
+
+- Analisis menyebut periode pembanding dan nominal.
+- Pengguna dapat membuka daftar transaksi yang membentuk angka tersebut.
+- Estimasi ditandai sebagai estimasi.
+- Jika data tidak cukup, aplikasi menyatakan bahwa analisis belum tersedia.
+
+### Mengelola target
+
+**Sebagai pengguna, saya ingin melihat kemajuan target dana.**
+
+- Pengguna dapat membuat target, mengubah nominal, dan mencatat kontribusi.
+- Progres dihitung dari kontribusi yang tercatat.
+- Estimasi kontribusi berkala diberi label estimasi.
+- Target dapat dijeda atau dihapus.
+
+### Mengekspor laporan
+
+**Sebagai pengguna, saya ingin mengunduh laporan dalam format yang sesuai.**
+
+- Pengguna dapat memilih periode dan isi laporan.
+- Aplikasi menyediakan format yang didukung akun tersebut tanpa mengaitkannya pada metode daftar.
+- Integrasi Google Sheets meminta persetujuan menghubungkan akun Google.
+- Data yang diekspor menampilkan periode dan mata uang.
+
+### Mengelola akses keluarga
+
+**Sebagai pengguna, saya ingin berbagi sebagian informasi keuangan dengan keluarga.**
+
+- Berbagi hanya terjadi setelah undangan diterima.
+- Pengguna dapat memilih data yang dibagikan.
+- Akses dapat dicabut kapan saja.
+- Data utang atau aset privat tidak dibagikan secara bawaan.
+
+## 13. Metrik Keberhasilan
+
+- Pengguna baru berhasil mencatat transaksi pertama.
+- Pengguna aktif mencatat transaksi mingguan.
+- Persentase pengguna yang membuat anggaran atau target dana.
+- Pengguna membuka analisis dan melihat transaksi sumber.
+- Laporan berhasil diekspor.
+- Pengingat membantu pengguna kembali mencatat transaksi.
+- Jumlah kesalahan ekspor atau ketidaksesuaian angka.
+- Laporan masalah privasi atau akses data.
+
+Jangan menggunakan nilai saldo, utang, atau jumlah aset pengguna sebagai metrik pertumbuhan atau materi pemasaran.
+
+## 14. Risiko dan Penanganan
+
+| Risiko | Penanganan |
+|---|---|
+| Saran keliru karena transaksi tidak lengkap | Tampilkan cakupan data dan batas analisis |
+| Pengguna mengira aplikasi terhubung ke bank | Jelaskan sumber data; jangan klaim otomatis tanpa integrasi |
+| Kebocoran data keluarga | Aturan akses per pengguna, undangan, dan pencabutan akses |
+| Pengeluaran iklan merusak kepercayaan | Iklan tidak ditempatkan pada layar data sensitif; jangan gunakan data transaksi untuk target iklan |
+| Grafik sulit dibaca | Sertakan angka, label, legenda, dan ringkasan teks |
+| Rekomendasi dianggap sebagai nasihat profesional | Gunakan saran informasional dan tampilkan batasannya |
+| Ekspor Google Sheets gagal karena izin | Jelaskan izin yang diminta dan sediakan PDF/CSV sebagai alternatif |
+
+## 15. Tahapan Pengembangan
+
+1. Tetapkan skema transaksi, kategori, akun, dan mata uang.
+2. Buat prototipe UI Dasbor, Tambah Transaksi, Transaksi, dan Anggaran.
+3. Bangun input transaksi lokal dan grafik menggunakan data contoh yang diberi label.
+4. Tambahkan autentikasi, Firestore, dan aturan akses per pengguna.
+5. Tambahkan analisis berbasis aturan dan tautan ke transaksi sumber.
+6. Tambahkan utang, target dana, dan daftar belanja.
+7. Tambahkan ekspor CSV/PDF, lalu Google Sheets.
+8. Tambahkan aset, fitur keluarga, dan Premium setelah keamanan serta kebutuhan pengguna tervalidasi.
+9. Uji tampilan terang/gelap, akurasi perhitungan, ekspor, privasi, dan keadaan data kosong.
+10. Tinjau kebijakan Google Play dan kewajiban negara sasaran sebelum peluncuran.
+
+## 16. Pertanyaan Produk yang Masih Terbuka
+
+- Apakah MVP untuk individu dahulu atau langsung mendukung keluarga?
+- Apakah nama mata uang awal hanya Rupiah atau dapat ditambah pengguna?
+- Apakah transaksi keluarga langsung terlihat bersama atau setiap anggota mengirim untuk disetujui?
+- Apakah Premium bulanan, tahunan, atau keduanya?
+- Apakah iklan diperlukan saat rilis awal, atau lebih baik memulai tanpa iklan?
+- Apakah impor bank dari file CSV/Excel masuk MVP?
+- Berapa lama data disimpan setelah pengguna menghapus akun?

@@ -1,0 +1,492 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string &&
+        request.auth.token.email.size() >= 3 &&
+        request.auth.token.email.size() <= 160;
+    }
+
+    function verifiedEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedStringList(arr, maxLen) {
+      return arr is list &&
+        arr.size() >= 1 &&
+        arr.size() <= maxLen &&
+        arr[0] is string &&
+        arr[0].size() <= 140;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        isBoundedString(data.displayName, 1, 80) &&
+        (!('email' in data) || isBoundedString(data.email, 3, 160)) &&
+        (!('username' in data) || isBoundedString(data.username, 3, 24)) &&
+        (!('currencyCode' in data) || data.currencyCode in ['IDR', 'USD', 'SGD', 'MYR']) &&
+        (!('notificationsEnabled' in data) || data.notificationsEnabled is bool) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.userId == userId &&
+        data.type in ['INCOME', 'EXPENSE'] &&
+        data.amountRupiah is int && data.amountRupiah > 0 && data.amountRupiah <= 1000000000000 &&
+        isBoundedString(data.categoryId, 1, 64) &&
+        isBoundedString(data.accountId, 1, 64) &&
+        data.dateEpochDay is int && data.dateEpochDay >= 10957 && data.dateEpochDay <= 40000 &&
+        isBoundedString(data.note, 0, 240) &&
+        data.recurring is bool &&
+        (!('recurrenceFrequency' in data) || data.recurrenceFrequency in ['WEEKLY', 'MONTHLY', 'YEARLY']) &&
+        (!('nextDueEpochDay' in data) || (data.nextDueEpochDay is int && data.nextDueEpochDay >= 10957 && data.nextDueEpochDay <= 45000)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBudget(data, userId) {
+      return data.userId == userId &&
+        isBoundedString(data.categoryId, 1, 64) &&
+        data.limitRupiah is int && data.limitRupiah > 0 && data.limitRupiah <= 1000000000000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDebt(data, userId) {
+      return data.userId == userId &&
+        data.kind in ['DEBT', 'RECEIVABLE'] &&
+        isBoundedString(data.partyName, 1, 100) &&
+        data.initialPrincipalRupiah is int && data.initialPrincipalRupiah > 0 && data.initialPrincipalRupiah <= 1000000000000 &&
+        (!('dueDateEpochDay' in data) || (data.dueDateEpochDay is int && data.dueDateEpochDay >= 10957 && data.dueDateEpochDay <= 45000)) &&
+        isBoundedString(data.scheduleLabel, 1, 100) &&
+        isBoundedString(data.note, 0, 240) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDebtPayment(data, userId) {
+      return data.userId == userId &&
+        isValidId(data.debtId) &&
+        data.amountRupiah is int && data.amountRupiah > 0 && data.amountRupiah <= 1000000000000 &&
+        data.paidDateEpochDay is int && data.paidDateEpochDay >= 10957 && data.paidDateEpochDay <= 45000 &&
+        isBoundedString(data.note, 0, 240) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGoal(data, userId) {
+      return data.userId == userId &&
+        isBoundedString(data.title, 1, 100) &&
+        isBoundedString(data.categoryLabel, 1, 60) &&
+        data.targetRupiah is int && data.targetRupiah > 0 && data.targetRupiah <= 1000000000000 &&
+        (!('targetDateEpochDay' in data) || (data.targetDateEpochDay is int && data.targetDateEpochDay >= 10957 && data.targetDateEpochDay <= 45000)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGoalContribution(data, userId) {
+      return data.userId == userId &&
+        isValidId(data.goalId) &&
+        data.amountRupiah is int && data.amountRupiah > 0 && data.amountRupiah <= 1000000000000 &&
+        data.dateEpochDay is int && data.dateEpochDay >= 10957 && data.dateEpochDay <= 45000 &&
+        isBoundedString(data.note, 0, 240) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidShoppingItem(data, userId) {
+      return data.userId == userId &&
+        isBoundedString(data.name, 1, 100) &&
+        isBoundedString(data.quantityLabel, 1, 50) &&
+        data.estimatedPriceRupiah is int && data.estimatedPriceRupiah > 0 && data.estimatedPriceRupiah <= 1000000000000 &&
+        isBoundedString(data.categoryId, 1, 64) &&
+        data.period in ['DAILY', 'WEEKLY', 'MONTHLY'] &&
+        data.purchased is bool &&
+        (!('convertedTransactionId' in data) || isBoundedString(data.convertedTransactionId, 1, 128)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFamilyGroup(data) {
+      return isBoundedString(data.ownerId, 1, 128) &&
+        isBoundedString(data.name, 1, 80) &&
+        isBoundedStringList(data.memberUids, 15) &&
+        data.ownerId in data.memberUids &&
+        isBoundedStringList(data.memberLabels, 15) &&
+        data.memberLabels.size() == data.memberUids.size() &&
+        (!('lastAcceptedInviteId' in data) || isValidId(data.lastAcceptedInviteId)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFamilyInvitation(data) {
+      return isValidId(data.familyId) &&
+        isBoundedString(data.familyName, 1, 80) &&
+        isBoundedString(data.inviterUid, 1, 128) &&
+        isBoundedString(data.inviterName, 1, 80) &&
+        isBoundedString(data.inviteeEmail, 3, 160) &&
+        (!('inviteeUid' in data) || isBoundedString(data.inviteeUid, 1, 128)) &&
+        data.status in ['PENDING', 'ACCEPTED', 'DECLINED', 'REVOKED'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSharedFamilyRecord(data, familyId) {
+      return data.familyId == familyId &&
+        isBoundedString(data.ownerId, 1, 128) &&
+        isBoundedString(data.ownerName, 1, 80) &&
+        (!('sourceTransactionId' in data) || isValidId(data.sourceTransactionId)) &&
+        data.type in ['INCOME', 'EXPENSE'] &&
+        data.amountRupiah is int && data.amountRupiah > 0 && data.amountRupiah <= 1000000000000 &&
+        isBoundedString(data.categoryName, 1, 64) &&
+        data.dateEpochDay is int && data.dateEpochDay >= 10957 && data.dateEpochDay <= 40000 &&
+        isBoundedString(data.note, 0, 240) &&
+        isBoundedStringList(data.memberUids, 15) &&
+        data.ownerId in data.memberUids &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 1. Private User Profile & Subcollections (Strictly Isolated per UID) ---
+    match /users/{userId} {
+      allow get, list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'username', 'currencyCode', 'notificationsEnabled', 'createdAt', 'updatedAt']) &&
+        incoming().userId == request.auth.uid &&
+        isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidUserProfile(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'username', 'currencyCode', 'notificationsEnabled', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /transactions/{transactionId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(transactionId);
+        allow create: if isOwner(userId) &&
+          isValidId(transactionId) &&
+          incoming().keys().hasAll(['userId', 'type', 'amountRupiah', 'categoryId', 'accountId', 'dateEpochDay', 'note', 'recurring', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'type', 'amountRupiah', 'categoryId', 'accountId', 'dateEpochDay', 'note', 'recurring', 'recurrenceFrequency', 'nextDueEpochDay', 'createdAt', 'updatedAt']) &&
+          isValidTransaction(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(transactionId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTransaction(incoming(), userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['type', 'amountRupiah', 'categoryId', 'accountId', 'dateEpochDay', 'note', 'recurring', 'recurrenceFrequency', 'nextDueEpochDay', 'updatedAt']);
+      }
+
+      match /budgets/{budgetId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(budgetId);
+        allow create: if isOwner(userId) &&
+          isValidId(budgetId) &&
+          incoming().keys().hasAll(['userId', 'categoryId', 'limitRupiah', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'categoryId', 'limitRupiah', 'createdAt', 'updatedAt']) &&
+          isValidBudget(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(budgetId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidBudget(incoming(), userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['categoryId', 'limitRupiah', 'updatedAt']);
+      }
+
+      match /debts/{debtId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(debtId);
+        allow create: if isOwner(userId) &&
+          isValidId(debtId) &&
+          incoming().keys().hasAll(['userId', 'kind', 'partyName', 'initialPrincipalRupiah', 'scheduleLabel', 'note', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'kind', 'partyName', 'initialPrincipalRupiah', 'dueDateEpochDay', 'scheduleLabel', 'note', 'createdAt', 'updatedAt']) &&
+          isValidDebt(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(debtId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidDebt(incoming(), userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['kind', 'partyName', 'initialPrincipalRupiah', 'dueDateEpochDay', 'scheduleLabel', 'note', 'updatedAt']);
+      }
+
+      match /debt_payments/{paymentId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(paymentId);
+        allow create: if isOwner(userId) &&
+          isValidId(paymentId) &&
+          incoming().keys().hasAll(['userId', 'debtId', 'amountRupiah', 'paidDateEpochDay', 'note', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'debtId', 'amountRupiah', 'paidDateEpochDay', 'note', 'createdAt', 'updatedAt']) &&
+          isValidDebtPayment(incoming(), userId) &&
+          exists(/databases/$(database)/documents/users/$(userId)/debts/$(incoming().debtId));
+        allow update: if isOwner(userId) &&
+          isValidId(paymentId) &&
+          incoming().userId == existing().userId &&
+          incoming().debtId == existing().debtId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidDebtPayment(incoming(), userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['amountRupiah', 'paidDateEpochDay', 'note', 'updatedAt']);
+      }
+
+      match /goals/{goalId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(goalId);
+        allow create: if isOwner(userId) &&
+          isValidId(goalId) &&
+          incoming().keys().hasAll(['userId', 'title', 'categoryLabel', 'targetRupiah', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'categoryLabel', 'targetRupiah', 'targetDateEpochDay', 'createdAt', 'updatedAt']) &&
+          isValidGoal(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(goalId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidGoal(incoming(), userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'categoryLabel', 'targetRupiah', 'targetDateEpochDay', 'updatedAt']);
+      }
+
+      match /goal_contributions/{contributionId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(contributionId);
+        allow create: if isOwner(userId) &&
+          isValidId(contributionId) &&
+          incoming().keys().hasAll(['userId', 'goalId', 'amountRupiah', 'dateEpochDay', 'note', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'goalId', 'amountRupiah', 'dateEpochDay', 'note', 'createdAt', 'updatedAt']) &&
+          isValidGoalContribution(incoming(), userId) &&
+          exists(/databases/$(database)/documents/users/$(userId)/goals/$(incoming().goalId));
+        allow update: if isOwner(userId) &&
+          isValidId(contributionId) &&
+          incoming().userId == existing().userId &&
+          incoming().goalId == existing().goalId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidGoalContribution(incoming(), userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['amountRupiah', 'dateEpochDay', 'note', 'updatedAt']);
+      }
+
+      match /shopping_items/{itemId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(itemId);
+        allow create: if isOwner(userId) &&
+          isValidId(itemId) &&
+          incoming().keys().hasAll(['userId', 'name', 'quantityLabel', 'estimatedPriceRupiah', 'categoryId', 'period', 'purchased', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'quantityLabel', 'estimatedPriceRupiah', 'categoryId', 'period', 'purchased', 'convertedTransactionId', 'createdAt', 'updatedAt']) &&
+          isValidShoppingItem(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(itemId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidShoppingItem(incoming(), userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'quantityLabel', 'estimatedPriceRupiah', 'categoryId', 'period', 'purchased', 'convertedTransactionId', 'updatedAt']);
+      }
+    }
+
+    // --- 2. Family Invitations (Must Be Accepted Before Family Access Is Granted) ---
+    match /family_invitations/{invitationId} {
+      allow list: if isSignedIn() && (
+        existing().inviterUid == request.auth.uid ||
+        (isVerifiedEmail() && existing().inviteeEmail == verifiedEmailLower())
+      );
+
+      allow get: if isSignedIn() && isValidId(invitationId) && (
+        existing().inviterUid == request.auth.uid ||
+        (isVerifiedEmail() && existing().inviteeEmail == verifiedEmailLower())
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(invitationId) &&
+        incoming().keys().hasAll(['familyId', 'familyName', 'inviterUid', 'inviterName', 'inviteeEmail', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['familyId', 'familyName', 'inviterUid', 'inviterName', 'inviteeEmail', 'status', 'createdAt', 'updatedAt']) &&
+        isValidFamilyInvitation(incoming()) &&
+        incoming().inviterUid == request.auth.uid &&
+        incoming().status == 'PENDING' &&
+        get(/databases/$(database)/documents/families/$(incoming().familyId)).data.ownerId == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+        isValidId(invitationId) &&
+        isValidFamilyInvitation(incoming()) &&
+        incoming().familyId == existing().familyId &&
+        incoming().inviterUid == existing().inviterUid &&
+        incoming().inviteeEmail == existing().inviteeEmail &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Action A: Invitee accepts or declines a PENDING invitation matching their verified Google email
+          (
+            existing().status == 'PENDING' &&
+            isVerifiedEmail() &&
+            existing().inviteeEmail == verifiedEmailLower() &&
+            incoming().status in ['ACCEPTED', 'DECLINED'] &&
+            incoming().inviteeUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'inviteeUid', 'updatedAt'])
+          ) ||
+          // Action B: Inviter (family owner) revokes a PENDING or ACCEPTED invitation
+          (
+            existing().inviterUid == request.auth.uid &&
+            existing().status in ['PENDING', 'ACCEPTED'] &&
+            incoming().status == 'REVOKED' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() &&
+        isValidId(invitationId) &&
+        existing().inviterUid == request.auth.uid;
+    }
+
+    // --- 3. Shared Family Groups & Explicitly Shared Records ---
+    match /families/{familyId} {
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+      allow get: if isSignedIn() && isValidId(familyId) && request.auth.uid in existing().memberUids;
+
+      // Owner creates family with ONLY themselves in memberUids initially (never auto-adding others)
+      allow create: if isSignedIn() &&
+        isValidId(familyId) &&
+        incoming().keys().hasAll(['ownerId', 'name', 'memberUids', 'memberLabels', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'name', 'memberUids', 'memberLabels', 'createdAt', 'updatedAt']) &&
+        isValidFamilyGroup(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().memberUids.size() == 1 &&
+        incoming().memberUids[0] == request.auth.uid &&
+        incoming().memberLabels.size() == 1;
+
+      allow update: if isSignedIn() &&
+        isValidId(familyId) &&
+        isValidFamilyGroup(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Action A: Owner renames family or revokes members (cannot arbitrarily add new uninvited members)
+          (
+            existing().ownerId == request.auth.uid &&
+            existing().memberUids.hasAll(incoming().memberUids) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'memberUids', 'memberLabels', 'updatedAt'])
+          ) ||
+          // Action B: Invitee joins atomically in the same batch as accepting their invitation
+          (
+            !(request.auth.uid in existing().memberUids) &&
+            request.auth.uid in incoming().memberUids &&
+            incoming().memberUids.hasAll(existing().memberUids) &&
+            incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+            incoming().memberLabels.hasAll(existing().memberLabels) &&
+            incoming().memberLabels.size() == existing().memberLabels.size() + 1 &&
+            'lastAcceptedInviteId' in incoming() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberLabels', 'lastAcceptedInviteId', 'updatedAt']) &&
+            isVerifiedEmail() &&
+            getAfter(/databases/$(database)/documents/family_invitations/$(incoming().lastAcceptedInviteId)).data.familyId == familyId &&
+            getAfter(/databases/$(database)/documents/family_invitations/$(incoming().lastAcceptedInviteId)).data.inviteeEmail == verifiedEmailLower() &&
+            getAfter(/databases/$(database)/documents/family_invitations/$(incoming().lastAcceptedInviteId)).data.inviteeUid == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/family_invitations/$(incoming().lastAcceptedInviteId)).data.status == 'ACCEPTED'
+          ) ||
+          // Action C: Member voluntarily leaves the family (owner cannot leave while owning)
+          (
+            request.auth.uid != existing().ownerId &&
+            request.auth.uid in existing().memberUids &&
+            !(request.auth.uid in incoming().memberUids) &&
+            existing().memberUids.hasAll(incoming().memberUids) &&
+            incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+            existing().memberLabels.hasAll(incoming().memberLabels) &&
+            incoming().memberLabels.size() == existing().memberLabels.size() - 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberLabels', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(familyId) && existing().ownerId == request.auth.uid;
+
+      // Explicitly shared records inside a family (separated from private /users/{uid}/transactions)
+      match /shared_records/{recordId} {
+        allow list: if isSignedIn() &&
+          isValidId(familyId) &&
+          request.auth.uid in existing().memberUids &&
+          request.auth.uid in get(/databases/$(database)/documents/families/$(familyId)).data.memberUids;
+
+        allow get: if isSignedIn() &&
+          isValidId(recordId) &&
+          request.auth.uid in existing().memberUids &&
+          request.auth.uid in get(/databases/$(database)/documents/families/$(familyId)).data.memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(recordId) &&
+          incoming().keys().hasAll(['familyId', 'ownerId', 'ownerName', 'type', 'amountRupiah', 'categoryName', 'dateEpochDay', 'note', 'memberUids', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['familyId', 'ownerId', 'ownerName', 'sourceTransactionId', 'type', 'amountRupiah', 'categoryName', 'dateEpochDay', 'note', 'memberUids', 'createdAt', 'updatedAt']) &&
+          isValidSharedFamilyRecord(incoming(), familyId) &&
+          incoming().ownerId == request.auth.uid &&
+          request.auth.uid in get(/databases/$(database)/documents/families/$(familyId)).data.memberUids &&
+          incoming().memberUids == get(/databases/$(database)/documents/families/$(familyId)).data.memberUids;
+
+        allow update: if isSignedIn() &&
+          isValidId(recordId) &&
+          isValidSharedFamilyRecord(incoming(), familyId) &&
+          incoming().familyId == existing().familyId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            // Record owner updates note/amount/category/memberUids
+            (
+              existing().ownerId == request.auth.uid &&
+              request.auth.uid in get(/databases/$(database)/documents/families/$(familyId)).data.memberUids &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['type', 'amountRupiah', 'categoryName', 'dateEpochDay', 'note', 'memberUids', 'updatedAt'])
+            ) ||
+            // Family owner or joining/leaving member syncs memberUids only without altering record values
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+              incoming().memberUids == getAfter(/databases/$(database)/documents/families/$(familyId)).data.memberUids &&
+              (
+                get(/databases/$(database)/documents/families/$(familyId)).data.ownerId == request.auth.uid ||
+                request.auth.uid in getAfter(/databases/$(database)/documents/families/$(familyId)).data.memberUids ||
+                request.auth.uid in existing().memberUids
+              )
+            )
+          );
+
+        allow delete: if isSignedIn() &&
+          isValidId(recordId) &&
+          (
+            (existing().ownerId == request.auth.uid && request.auth.uid in get(/databases/$(database)/documents/families/$(familyId)).data.memberUids) ||
+            get(/databases/$(database)/documents/families/$(familyId)).data.ownerId == request.auth.uid
+          );
+      }
+    }
+  }
+}

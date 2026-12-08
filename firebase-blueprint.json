@@ -1,0 +1,228 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pribadi pemilik akun yang terisolasi pada UID pengguna.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID pemilik akun Firebase Auth" },
+        "displayName": { "type": "string", "description": "Nama tampilan pengguna" },
+        "email": { "type": "string", "description": "Email Google terverifikasi (PII privat)" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Wajib FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Wajib FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "TransactionRecord": {
+      "title": "TransactionRecord",
+      "description": "Catatan transaksi pemasukan/pengeluaran pribadi milik satu UID (tidak dibagikan otomatis).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["INCOME", "EXPENSE"] },
+        "amountRupiah": { "type": "integer" },
+        "categoryId": { "type": "string" },
+        "accountId": { "type": "string" },
+        "dateEpochDay": { "type": "integer" },
+        "note": { "type": "string" },
+        "recurring": { "type": "boolean" },
+        "recurrenceFrequency": { "type": "string", "enum": ["WEEKLY", "MONTHLY", "YEARLY"] },
+        "nextDueEpochDay": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "amountRupiah", "categoryId", "accountId", "dateEpochDay", "note", "recurring", "createdAt", "updatedAt"]
+    },
+    "BudgetRecord": {
+      "title": "BudgetRecord",
+      "description": "Anggaran bulanan per kategori milik UID pengguna.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "limitRupiah": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "categoryId", "limitRupiah", "createdAt", "updatedAt"]
+    },
+    "DebtRecord": {
+      "title": "DebtRecord",
+      "description": "Catatan utang/piutang pribadi milik UID pengguna (tidak pernah dibagikan otomatis).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "kind": { "type": "string", "enum": ["DEBT", "RECEIVABLE"] },
+        "partyName": { "type": "string" },
+        "initialPrincipalRupiah": { "type": "integer" },
+        "dueDateEpochDay": { "type": "integer" },
+        "scheduleLabel": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "kind", "partyName", "initialPrincipalRupiah", "scheduleLabel", "note", "createdAt", "updatedAt"]
+    },
+    "DebtPaymentRecord": {
+      "title": "DebtPaymentRecord",
+      "description": "Riwayat pembayaran cicilan utang/piutang pribadi milik UID pengguna.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "debtId": { "type": "string" },
+        "amountRupiah": { "type": "integer" },
+        "paidDateEpochDay": { "type": "integer" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "debtId", "amountRupiah", "paidDateEpochDay", "note", "createdAt", "updatedAt"]
+    },
+    "GoalRecord": {
+      "title": "GoalRecord",
+      "description": "Target dana pribadi milik UID pengguna.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "categoryLabel": { "type": "string" },
+        "targetRupiah": { "type": "integer" },
+        "targetDateEpochDay": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "categoryLabel", "targetRupiah", "createdAt", "updatedAt"]
+    },
+    "GoalContributionRecord": {
+      "title": "GoalContributionRecord",
+      "description": "Setoran target dana pribadi milik UID pengguna.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "goalId": { "type": "string" },
+        "amountRupiah": { "type": "integer" },
+        "dateEpochDay": { "type": "integer" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "goalId", "amountRupiah", "dateEpochDay", "note", "createdAt", "updatedAt"]
+    },
+    "ShoppingItemRecord": {
+      "title": "ShoppingItemRecord",
+      "description": "Item daftar belanja pribadi milik UID pengguna.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "quantityLabel": { "type": "string" },
+        "estimatedPriceRupiah": { "type": "integer" },
+        "categoryId": { "type": "string" },
+        "period": { "type": "string", "enum": ["DAILY", "WEEKLY", "MONTHLY"] },
+        "purchased": { "type": "boolean" },
+        "convertedTransactionId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "quantityLabel", "estimatedPriceRupiah", "categoryId", "period", "purchased", "createdAt", "updatedAt"]
+    },
+    "FamilyGroup": {
+      "title": "FamilyGroup",
+      "description": "Ruang keluarga terpisah untuk berbagi catatan secara eksplisit setelah undangan diterima.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "memberLabels": { "type": "array" },
+        "lastAcceptedInviteId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "memberUids", "memberLabels", "createdAt", "updatedAt"]
+    },
+    "FamilyInvitation": {
+      "title": "FamilyInvitation",
+      "description": "Undangan bergabung ke keluarga yang harus diterima sebelum akses diberikan dan dapat dicabut.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "familyName": { "type": "string" },
+        "inviterUid": { "type": "string" },
+        "inviterName": { "type": "string" },
+        "inviteeEmail": { "type": "string" },
+        "inviteeUid": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "DECLINED", "REVOKED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "familyName", "inviterUid", "inviterName", "inviteeEmail", "status", "createdAt", "updatedAt"]
+    },
+    "SharedFamilyRecord": {
+      "title": "SharedFamilyRecord",
+      "description": "Catatan keuangan yang dibagikan secara eksplisit oleh anggota ke ruang keluarga.",
+      "type": "object",
+      "properties": {
+        "familyId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "sourceTransactionId": { "type": "string" },
+        "type": { "type": "string", "enum": ["INCOME", "EXPENSE"] },
+        "amountRupiah": { "type": "integer" },
+        "categoryName": { "type": "string" },
+        "dateEpochDay": { "type": "integer" },
+        "note": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["familyId", "ownerId", "ownerName", "type", "amountRupiah", "categoryName", "dateEpochDay", "note", "memberUids", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil pribadi pemilik akun yang hanya dapat dibaca/ditulis oleh UID pemilik."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/TransactionRecord" },
+      "description": "Transaksi pemasukan dan pengeluaran pribadi milik UID pengguna."
+    },
+    "/users/{userId}/budgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/BudgetRecord" },
+      "description": "Anggaran bulanan per kategori milik UID pengguna."
+    },
+    "/users/{userId}/debts/{debtId}": {
+      "schema": { "$ref": "#/entities/DebtRecord" },
+      "description": "Catatan utang/piutang pribadi milik UID pengguna."
+    },
+    "/users/{userId}/debt_payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/DebtPaymentRecord" },
+      "description": "Riwayat pembayaran utang pribadi milik UID pengguna."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/GoalRecord" },
+      "description": "Target dana pribadi milik UID pengguna."
+    },
+    "/users/{userId}/goal_contributions/{contributionId}": {
+      "schema": { "$ref": "#/entities/GoalContributionRecord" },
+      "description": "Setoran target dana pribadi milik UID pengguna."
+    },
+    "/users/{userId}/shopping_items/{itemId}": {
+      "schema": { "$ref": "#/entities/ShoppingItemRecord" },
+      "description": "Daftar belanja harian/mingguan/bulanan pribadi milik UID pengguna."
+    },
+    "/families/{familyId}": {
+      "schema": { "$ref": "#/entities/FamilyGroup" },
+      "description": "Grup keluarga yang memisahkan data bersama dari catatan pribadi."
+    },
+    "/family_invitations/{invitationId}": {
+      "schema": { "$ref": "#/entities/FamilyInvitation" },
+      "description": "Undangan keluarga yang harus disetujui sebelum akses diberikan."
+    },
+    "/families/{familyId}/shared_records/{recordId}": {
+      "schema": { "$ref": "#/entities/SharedFamilyRecord" },
+      "description": "Catatan transaksi yang dibagikan secara eksplisit ke anggota keluarga aktif."
+    }
+  }
+}

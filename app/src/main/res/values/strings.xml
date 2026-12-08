@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Teman Budgetin</string>
+    <string name="sample_data_badge">Data contoh</string>
+    <string name="sample_data_disclaimer">Prototipe lokal menggunakan data contoh. Tidak terhubung ke rekening bank dan bukan data transaksi nyata.</string>
+    <string name="nav_dasbor">Dasbor</string>
+    <string name="nav_transaksi">Transaksi</string>
+    <string name="nav_anggaran">Anggaran</string>
+    <string name="nav_tujuan">Tujuan</string>
+    <string name="nav_lainnya">Lainnya</string>
+    <string name="add_income">Tambah Pemasukan</string>
+    <string name="add_expense">Tambah Pengeluaran</string>
+    <string name="add_transaction_title">Tambah Transaksi</string>
+    <string name="cd_back">Kembali</string>
+    <string name="cd_theme_toggle">Ubah tema terang atau gelap</string>
+    <string name="cd_donut_chart">Grafik donat pengeluaran per kategori</string>
+    <string name="cd_line_chart">Grafik garis pemasukan dan pengeluaran</string>
+</resources>

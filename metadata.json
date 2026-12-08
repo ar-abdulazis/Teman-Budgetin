@@ -1,0 +1,6 @@
+{
+  "name": "Teman Budgetin",
+  "description": "Aplikasi pengelola keuangan pribadi dan keluarga berbahasa Indonesia.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

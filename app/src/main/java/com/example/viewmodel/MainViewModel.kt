@@ -1,0 +1,3327 @@
+package com.example.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.backup.BackupManager
+import com.example.backup.BackupSnapshotData
+import com.example.calculation.DateUtils
+import com.example.calculation.DebtRecommendationCalculator
+import com.example.calculation.FinanceCalculator
+import com.example.calculation.ReportBuilder
+import com.example.calculation.RuleAnalysisCalculator
+import com.example.calculation.TransactionResetHelper
+import com.example.calculation.TransactionValidator
+import com.example.data.SampleFinanceData
+import com.example.data.local.AppPreferences
+import com.example.data.local.DebtMetadataEntity
+import com.example.data.local.FinanceRepository
+import com.example.data.local.LocalAccountProfileEntity
+import com.example.data.local.SyncEntityType
+import com.example.data.local.SyncMetadataEntity
+import com.example.data.local.SyncRecordStatus
+import com.example.data.local.TransactionMetadataEntity
+import com.example.data.remote.EmailAndAccountAuthHelper
+import com.example.data.remote.FirestoreFinanceRepository
+import com.example.data.remote.extractFriendlyFirestoreError
+import com.example.export.GoogleSheetExportResult
+import com.example.export.GoogleSheetsExporter
+import com.example.model.Account
+import com.example.model.AccountBalanceItem
+import com.example.model.AssetItem
+import com.example.model.AuthMethodType
+import com.example.model.BackupPayloadSummary
+import com.example.model.BackupRestoreMode
+import com.example.model.BudgetItem
+import com.example.model.Category
+import com.example.model.CategoryIncomeRole
+import com.example.model.CurrencyOption
+import com.example.model.DashboardSummary
+import com.example.model.DateRange
+import com.example.model.DebtItem
+import com.example.model.DebtKind
+import com.example.model.DebtPayment
+import com.example.model.DebtPriority
+import com.example.model.DebtRecommendationReport
+import com.example.model.DebtSummaryItem
+import com.example.model.FamilyGroup
+import com.example.model.FamilyInvitation
+import com.example.model.FinancialReport
+import com.example.model.GoalContribution
+import com.example.model.GoalItem
+import com.example.model.GoalSummaryItem
+import com.example.model.LocalDataMergeSummary
+import com.example.model.RecurrenceFrequency
+import com.example.model.RecurringDueProposal
+import com.example.model.ResetLogItem
+import com.example.model.ResetTransactionPreview
+import com.example.model.RuleAnalysisReport
+import com.example.model.SharedFamilyRecord
+import com.example.model.ShoppingItem
+import com.example.model.ShoppingPeriod
+import com.example.model.SyncConflictAction
+import com.example.model.SyncConflictItem
+import com.example.model.SyncEntityStatusItem
+import com.example.model.SyncStateStatus
+import com.example.model.ThemePreference
+import com.example.model.TimeFilter
+import com.example.model.Transaction
+import com.example.model.TransactionNature
+import com.example.model.TransactionResetScope
+import com.example.model.TransactionType
+import com.example.model.UserProfileState
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+data class MainUiState(
+    val isLoading: Boolean = true,
+    val isDemoMode: Boolean = false,
+    val currentUserId: String = "",
+    val currentUserDisplayName: String = "",
+    val currentUserEmail: String? = null,
+    val cloudErrorMessage: String? = null,
+    val cloudStatusMessage: String? = null,
+    val themePreference: ThemePreference = ThemePreference.SYSTEM,
+    val selectedFilter: TimeFilter = TimeFilter.MONTHLY,
+    val customRange: DateRange = DateRange(
+        startEpochDay = DateUtils.todayEpochDay() - 14L,
+        endEpochDay = DateUtils.todayEpochDay()
+    ),
+    val referenceDay: Long = DateUtils.todayEpochDay(),
+    val accounts: List<Account> = SampleFinanceData.localAccounts,
+    val categories: List<Category> = SampleFinanceData.defaultCategories,
+    val transactions: List<Transaction> = emptyList(),
+    val budgets: List<BudgetItem> = emptyList(),
+    val debtSummaries: List<DebtSummaryItem> = emptyList(),
+    val goalSummaries: List<GoalSummaryItem> = emptyList(),
+    val goalContributions: List<GoalContribution> = emptyList(),
+    val shoppingItems: List<ShoppingItem> = emptyList(),
+    val assets: List<AssetItem> = emptyList(),
+    val resetLogs: List<ResetLogItem> = emptyList(),
+    val lastUndoableResetLog: ResetLogItem? = null,
+    val debtRecommendationReport: DebtRecommendationReport = DebtRecommendationCalculator.buildRecommendations(
+        debtSummaries = emptyList(),
+        transactions = emptyList(),
+        categories = SampleFinanceData.defaultCategories,
+        referenceDay = DateUtils.todayEpochDay()
+    ),
+    val selectedShoppingPeriod: ShoppingPeriod = ShoppingPeriod.DAILY,
+    val transactionSearchQuery: String = "",
+    val transactionTypeFilter: TransactionType? = null,
+    val dueRecurringProposals: List<RecurringDueProposal> = emptyList(),
+    val families: List<FamilyGroup> = emptyList(),
+    val selectedFamilyId: String? = null,
+    val incomingInvitations: List<FamilyInvitation> = emptyList(),
+    val sentInvitations: List<FamilyInvitation> = emptyList(),
+    val sharedFamilyRecords: List<SharedFamilyRecord> = emptyList(),
+    val dashboardSummary: DashboardSummary = FinanceCalculator.calculateDashboardSummary(
+        transactions = emptyList(),
+        categories = SampleFinanceData.defaultCategories,
+        budgets = emptyList(),
+        goals = emptyList(),
+        filter = TimeFilter.MONTHLY,
+        customRange = DateRange(DateUtils.todayEpochDay() - 14L, DateUtils.todayEpochDay()),
+        referenceDay = DateUtils.todayEpochDay()
+    ),
+    val accountBalances: List<AccountBalanceItem> = FinanceCalculator.calculateAccountBalances(
+        accounts = SampleFinanceData.localAccounts,
+        transactions = emptyList()
+    ),
+    val ruleAnalysisReport: RuleAnalysisReport = RuleAnalysisCalculator.analyze(
+        transactions = emptyList(),
+        categories = SampleFinanceData.defaultCategories,
+        budgets = emptyList(),
+        debts = emptyList(),
+        debtPayments = emptyList(),
+        filter = TimeFilter.MONTHLY,
+        customRange = DateRange(DateUtils.todayEpochDay() - 14L, DateUtils.todayEpochDay()),
+        referenceDay = DateUtils.todayEpochDay()
+    ),
+    val financialReport: FinancialReport = ReportBuilder.buildReport(
+        transactions = emptyList(),
+        categories = SampleFinanceData.defaultCategories,
+        accounts = SampleFinanceData.localAccounts,
+        budgets = emptyList(),
+        filter = TimeFilter.MONTHLY,
+        customRange = DateRange(DateUtils.todayEpochDay() - 14L, DateUtils.todayEpochDay()),
+        referenceDay = DateUtils.todayEpochDay(),
+        isDemoMode = false
+    ),
+    val isGoogleSheetsConnected: Boolean = false,
+    val isGoogleSheetsBusy: Boolean = false,
+    val lastExportedSheet: GoogleSheetExportResult? = null,
+    val reportMessage: String? = null,
+    val reportErrorMessage: String? = null,
+    val isOfflineMode: Boolean = false,
+    val isDeviceOnline: Boolean = true,
+    val isSyncingNow: Boolean = false,
+    val userProfile: UserProfileState = UserProfileState(),
+    val pendingLocalMergeSummary: LocalDataMergeSummary? = null,
+    val syncConflicts: List<SyncConflictItem> = emptyList(),
+    val syncStatusItems: List<SyncEntityStatusItem> = emptyList()
+)
+
+private data class UiControlState(
+    val isLoading: Boolean = true,
+    val isDemoMode: Boolean = false,
+    val themePreference: ThemePreference = ThemePreference.SYSTEM,
+    val currencyOption: CurrencyOption = CurrencyOption.IDR,
+    val notificationsEnabled: Boolean = true,
+    val dueDebtReminderEnabled: Boolean = true,
+    val recurringReminderEnabled: Boolean = true,
+    val localDisplayNameOverride: String? = null,
+    val localAvatarPhotoUri: String? = null,
+    val isDeviceOnline: Boolean = true,
+    val hasCompletedInitialCloudCheck: Boolean = false,
+    val isSyncingNow: Boolean = false,
+    val syncFailureReasons: Map<String, String> = emptyMap(),
+    val lastSafetyBackupLabel: String? = null,
+    val pendingLocalMergeSummary: LocalDataMergeSummary? = null,
+    val conflicts: Map<String, ConflictPayloadPair> = emptyMap(),
+    val selectedFilter: TimeFilter = TimeFilter.MONTHLY,
+    val customRange: DateRange = DateRange(
+        startEpochDay = DateUtils.todayEpochDay() - 14L,
+        endEpochDay = DateUtils.todayEpochDay()
+    ),
+    val referenceDay: Long = DateUtils.todayEpochDay(),
+    val transactionSearchQuery: String = "",
+    val transactionTypeFilter: TransactionType? = null,
+    val selectedShoppingPeriod: ShoppingPeriod = ShoppingPeriod.DAILY,
+    val cloudErrorMessage: String? = null,
+    val cloudStatusMessage: String? = null,
+    val lastUndoableResetLogId: String? = null,
+    val isGoogleSheetsConnected: Boolean = false,
+    val isGoogleSheetsBusy: Boolean = false,
+    val lastExportedSheet: GoogleSheetExportResult? = null,
+    val reportMessage: String? = null,
+    val reportErrorMessage: String? = null
+)
+
+private data class FinanceDataBundle(
+    val transactions: List<Transaction> = emptyList(),
+    val budgets: List<BudgetItem> = emptyList(),
+    val debts: List<DebtItem> = emptyList(),
+    val debtPayments: List<DebtPayment> = emptyList(),
+    val goals: List<GoalItem> = emptyList(),
+    val goalContributions: List<GoalContribution> = emptyList(),
+    val shoppingItems: List<ShoppingItem> = emptyList(),
+    val categories: List<Category> = SampleFinanceData.defaultCategories,
+    val assets: List<AssetItem> = emptyList(),
+    val resetLogs: List<ResetLogItem> = emptyList()
+)
+
+private data class LocalEnrichmentBundle(
+    val categories: List<Category> = SampleFinanceData.defaultCategories,
+    val txMeta: Map<String, TransactionMetadataEntity> = emptyMap(),
+    val debtMeta: Map<String, DebtMetadataEntity> = emptyMap(),
+    val assets: List<AssetItem> = emptyList(),
+    val resetLogs: List<ResetLogItem> = emptyList()
+)
+
+private data class LocalFullBundle(
+    val core: FinanceDataBundle = FinanceDataBundle(),
+    val enrich: LocalEnrichmentBundle = LocalEnrichmentBundle(),
+    val syncMetaList: List<SyncMetadataEntity> = emptyList(),
+    val localProfile: LocalAccountProfileEntity? = null
+)
+
+private data class FamilyAndProfileBundle(
+    val families: List<FamilyGroup> = emptyList(),
+    val selectedFamilyId: String? = null,
+    val incomingInvitations: List<FamilyInvitation> = emptyList(),
+    val sentInvitations: List<FamilyInvitation> = emptyList(),
+    val sharedRecords: List<SharedFamilyRecord> = emptyList(),
+    val cloudProfile: FirestoreFinanceRepository.CloudUserProfileData? = null
+)
+
+private const val SYNC_STATUS_PENDING_DELETE = SyncRecordStatus.PENDING_DELETE
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MainViewModel(
+    private val firestoreRepository: FirestoreFinanceRepository,
+    private val appPreferences: AppPreferences,
+    private val currentUserId: String,
+    private val currentUserDisplayName: String,
+    private val currentUserEmail: String?,
+    private val localRepository: FinanceRepository? = null,
+    private val isOfflineMode: Boolean = false,
+    initialOnlineState: Boolean = true,
+    private val saveSafetyBackup: ((rawJson: String, prefix: String) -> Result<String>)? = null
+) : ViewModel() {
+
+    private val effectiveProfileId: String = if (isOfflineMode) "local" else currentUserId
+
+    private val controlState = MutableStateFlow(
+        UiControlState(
+            isLoading = true,
+            isDemoMode = appPreferences.isDemoMode(),
+            themePreference = appPreferences.getThemePreference(),
+            currencyOption = appPreferences.getCurrencyOption(),
+            notificationsEnabled = appPreferences.areNotificationsEnabled(),
+            dueDebtReminderEnabled = appPreferences.isDueDebtReminderEnabled(),
+            recurringReminderEnabled = appPreferences.isRecurringReminderEnabled(),
+            localDisplayNameOverride = if (isOfflineMode) appPreferences.getLocalDisplayName() else null,
+            localAvatarPhotoUri = appPreferences.getAvatarPhotoUri(),
+            isDeviceOnline = initialOnlineState && !isOfflineMode,
+            hasCompletedInitialCloudCheck = isOfflineMode
+        )
+    )
+
+    private val selectedFamilyIdFlow = MutableStateFlow<String?>(null)
+    private val demoBundle = MutableStateFlow(createInitialDemoBundle(DateUtils.todayEpochDay()))
+    private var sheetsAccessToken: String? = null
+
+    private fun <T> Flow<T>.toSafeCloudFlow(fallback: T, errorMessage: String): Flow<T> =
+        this.catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val rootError = firestoreError ?: error
+            controlState.update {
+                it.copy(
+                    isLoading = false,
+                    hasCompletedInitialCloudCheck = true,
+                    cloudErrorMessage = extractFriendlyFirestoreError(rootError, errorMessage)
+                )
+            }
+            emit(fallback)
+        }
+
+    private val cloudPrivateBundleFlow: Flow<FinanceDataBundle> = if (isOfflineMode) {
+        flowOf(FinanceDataBundle())
+    } else {
+        combine(
+            combine(
+                firestoreRepository.observeTransactions(currentUserId)
+                    .toSafeCloudFlow(emptyList(), "Gagal memuat transaksi dari Firestore."),
+                firestoreRepository.observeBudgets(currentUserId)
+                    .toSafeCloudFlow(emptyList(), "Gagal memuat anggaran dari Firestore.")
+            ) { txs, buds -> txs to buds },
+            combine(
+                firestoreRepository.observeDebts(currentUserId)
+                    .toSafeCloudFlow(emptyList(), "Gagal memuat daftar utang dari Firestore."),
+                firestoreRepository.observeDebtPayments(currentUserId)
+                    .toSafeCloudFlow(emptyList(), "Gagal memuat pembayaran utang dari Firestore.")
+            ) { debts, pays -> debts to pays },
+            combine(
+                firestoreRepository.observeGoals(currentUserId)
+                    .toSafeCloudFlow(emptyList(), "Gagal memuat target dana dari Firestore."),
+                firestoreRepository.observeGoalContributions(currentUserId)
+                    .toSafeCloudFlow(emptyList(), "Gagal memuat setoran target dari Firestore.")
+            ) { goals, contribs -> goals to contribs },
+            firestoreRepository.observeShoppingItems(currentUserId)
+                .toSafeCloudFlow(emptyList(), "Gagal memuat daftar belanja dari Firestore.")
+        ) { (txs, buds), (debts, pays), (goals, contribs), shopping ->
+            FinanceDataBundle(
+                transactions = txs,
+                budgets = buds,
+                debts = debts,
+                debtPayments = pays,
+                goals = goals,
+                goalContributions = contribs,
+                shoppingItems = shopping
+            )
+        }.onEach {
+            if (!controlState.value.hasCompletedInitialCloudCheck) {
+                controlState.update { it.copy(hasCompletedInitialCloudCheck = true) }
+            }
+        }
+    }
+
+    private val localEnrichmentFlow: Flow<LocalEnrichmentBundle> = if (localRepository == null) {
+        flowOf(LocalEnrichmentBundle())
+    } else {
+        combine(
+            localRepository.localCategories,
+            localRepository.localTransactionMetadataMap,
+            localRepository.localDebtMetadataMap,
+            localRepository.localAssets,
+            localRepository.localResetLogs
+        ) { cats, txMeta, debtMeta, assets, logs ->
+            LocalEnrichmentBundle(
+                categories = cats,
+                txMeta = txMeta,
+                debtMeta = debtMeta,
+                assets = assets,
+                resetLogs = logs
+            )
+        }
+    }
+
+    private val localFullBundleFlow: Flow<LocalFullBundle> = if (localRepository == null) {
+        flowOf(LocalFullBundle())
+    } else {
+        val coreFlow = combine(
+            combine(localRepository.localTransactions, localRepository.localBudgets) { txs, buds -> txs to buds },
+            combine(localRepository.localDebts, localRepository.localDebtPayments) { debts, pays -> debts to pays },
+            combine(localRepository.localGoals, localRepository.localGoalContributions) { goals, contribs -> goals to contribs },
+            localRepository.localShoppingItems
+        ) { (txs, buds), (debts, pays), (goals, contribs), shopping ->
+            FinanceDataBundle(
+                transactions = txs,
+                budgets = buds,
+                debts = debts,
+                debtPayments = pays,
+                goals = goals,
+                goalContributions = contribs,
+                shoppingItems = shopping
+            )
+        }
+        combine(
+            coreFlow,
+            localEnrichmentFlow,
+            localRepository.syncMetadataList,
+            localRepository.observeLocalProfile(effectiveProfileId)
+        ) { core, enrich, syncMeta, profile ->
+            LocalFullBundle(
+                core = core,
+                enrich = enrich,
+                syncMetaList = syncMeta,
+                localProfile = profile
+            )
+        }
+    }
+
+    private val familiesFlow = if (isOfflineMode) {
+        flowOf(emptyList())
+    } else {
+        firestoreRepository.observeFamilies(currentUserId)
+            .toSafeCloudFlow(emptyList(), "Gagal memuat ruang keluarga.")
+    }
+
+    private val effectiveFamilyFlow = combine(familiesFlow, selectedFamilyIdFlow) { families, selectedId ->
+        val effective = families.firstOrNull { it.id == selectedId } ?: families.firstOrNull()
+        families to effective?.id
+    }
+
+    private val sharedRecordsFlow = effectiveFamilyFlow
+        .map { (_, effectiveId) -> effectiveId }
+        .flatMapLatest { familyId ->
+            if (isOfflineMode || familyId.isNullOrBlank()) {
+                flowOf(emptyList())
+            } else {
+                firestoreRepository.observeSharedRecords(familyId, currentUserId)
+                    .toSafeCloudFlow(emptyList(), "Gagal memuat catatan keluarga yang dibagikan.")
+            }
+        }
+
+    private val cloudProfileFlow = if (isOfflineMode) {
+        flowOf(null)
+    } else {
+        firestoreRepository.observeUserProfile(currentUserId)
+            .catch { emit(null) }
+    }
+
+    private val familyAndProfileBundleFlow = combine(
+        effectiveFamilyFlow,
+        if (isOfflineMode) flowOf(emptyList()) else firestoreRepository.observeIncomingInvitations(currentUserId, currentUserEmail)
+            .toSafeCloudFlow(emptyList(), "Gagal memuat undangan keluarga masuk."),
+        if (isOfflineMode) flowOf(emptyList()) else firestoreRepository.observeSentInvitations(currentUserId)
+            .toSafeCloudFlow(emptyList(), "Gagal memuat undangan terkirim."),
+        sharedRecordsFlow,
+        cloudProfileFlow
+    ) { (families, effectiveId), incoming, sent, shared, cloudProfile ->
+        FamilyAndProfileBundle(
+            families = families,
+            selectedFamilyId = effectiveId,
+            incomingInvitations = incoming,
+            sentInvitations = sent,
+            sharedRecords = shared,
+            cloudProfile = cloudProfile
+        )
+    }
+
+    val uiState: StateFlow<MainUiState> = combine(
+        controlState,
+        cloudPrivateBundleFlow,
+        localFullBundleFlow,
+        demoBundle,
+        familyAndProfileBundleFlow
+    ) { ctrl, cloudData, localFull, demoData, familyBundle ->
+        val localEnrich = localFull.enrich
+        val syncMap = localFull.syncMetaList.associateBy { it.entityKey }
+
+        val activeData = when {
+            ctrl.isDemoMode -> demoData
+            isOfflineMode -> {
+                val localCore = localFull.core
+                val offlineTxs = localCore.transactions
+                    .filter { OfflineSyncHelper.isOwnedByLocalOrLegacy(SyncEntityType.TRANSACTION, it.id, syncMap) }
+                    .map { tx ->
+                        val meta = localEnrich.txMeta[tx.id]
+                        if (meta != null) {
+                            tx.copy(
+                                nature = meta.toNature(),
+                                linkedDebtId = meta.linkedDebtId,
+                                linkedGoalId = meta.linkedGoalId
+                            )
+                        } else tx
+                    }
+                val offlineBudgets = localCore.budgets
+                    .filter { OfflineSyncHelper.isOwnedByLocalOrLegacy(SyncEntityType.BUDGET, it.id, syncMap) }
+                val offlineDebts = localCore.debts
+                    .filter { OfflineSyncHelper.isOwnedByLocalOrLegacy(SyncEntityType.DEBT, it.id, syncMap) }
+                    .map { debt ->
+                        val meta = localEnrich.debtMeta[debt.id]
+                        if (meta != null) {
+                            debt.copy(
+                                priority = meta.toPriority(),
+                                monthlyInterestPercent = meta.monthlyInterestPercent,
+                                latePenaltyRupiah = meta.latePenaltyRupiah,
+                                minimumPaymentRupiah = meta.minimumPaymentRupiah
+                            )
+                        } else debt
+                    }
+                val offlineDebtIds = offlineDebts.map { it.id }.toSet()
+                val offlinePayments = localCore.debtPayments.filter { it.debtId in offlineDebtIds }
+                val offlineGoals = localCore.goals
+                    .filter { OfflineSyncHelper.isOwnedByLocalOrLegacy(SyncEntityType.GOAL, it.id, syncMap) }
+                val offlineGoalIds = offlineGoals.map { it.id }.toSet()
+                val offlineContribs = localCore.goalContributions.filter { it.goalId in offlineGoalIds }
+                val offlineShopping = localCore.shoppingItems
+                    .filter { OfflineSyncHelper.isOwnedByLocalOrLegacy(SyncEntityType.SHOPPING_ITEM, it.id, syncMap) }
+                FinanceDataBundle(
+                    transactions = offlineTxs,
+                    budgets = offlineBudgets,
+                    debts = offlineDebts,
+                    debtPayments = offlinePayments,
+                    goals = offlineGoals,
+                    goalContributions = offlineContribs,
+                    shoppingItems = offlineShopping,
+                    categories = localEnrich.categories,
+                    assets = localEnrich.assets,
+                    resetLogs = localEnrich.resetLogs.filter { !it.isDemoLog }
+                )
+            }
+            else -> {
+                fun isLocalWriteQueuedOrFailed(meta: SyncMetadataEntity?): Boolean {
+                    return meta?.ownerProfileId == currentUserId &&
+                        (meta.syncStatus == SyncRecordStatus.PENDING_SYNC || meta.syncStatus == SyncRecordStatus.FAILED)
+                }
+
+                val pendingTxMap = localFull.core.transactions.filter {
+                    isLocalWriteQueuedOrFailed(syncMap[SyncMetadataEntity.key(SyncEntityType.TRANSACTION, it.id)])
+                }.associateBy { it.id }
+                val pendingDeleteTxIds = syncMap.values
+                    .filter {
+                        it.entityType == SyncEntityType.TRANSACTION &&
+                            it.ownerProfileId == currentUserId &&
+                            it.syncStatus == SYNC_STATUS_PENDING_DELETE
+                    }.map { it.entityId }.toSet()
+
+                val baseTxs = cloudData.transactions
+                    .filterNot { it.id in pendingDeleteTxIds }
+                    .map { pendingTxMap[it.id] ?: it }
+                val extraPendingTxs = pendingTxMap.values.filter { p -> baseTxs.none { it.id == p.id } }
+                val mergedTxs = (extraPendingTxs + baseTxs)
+                    .sortedByDescending { it.dateEpochDay }
+                    .map { tx ->
+                        val meta = localEnrich.txMeta[tx.id]
+                        if (meta != null) {
+                            tx.copy(
+                                nature = meta.toNature(),
+                                linkedDebtId = meta.linkedDebtId,
+                                linkedGoalId = meta.linkedGoalId
+                            )
+                        } else tx
+                    }
+
+                val pendingBudgets = localFull.core.budgets.filter {
+                    isLocalWriteQueuedOrFailed(syncMap[SyncMetadataEntity.key(SyncEntityType.BUDGET, it.id)])
+                }.associateBy { it.id }
+                val pendingDeleteBudgetIds = syncMap.values
+                    .filter {
+                        it.entityType == SyncEntityType.BUDGET &&
+                            it.ownerProfileId == currentUserId &&
+                            it.syncStatus == SYNC_STATUS_PENDING_DELETE
+                    }.map { it.entityId }.toSet()
+                val mergedBudgets = (
+                    pendingBudgets.values.filter { p -> cloudData.budgets.none { it.id == p.id } } +
+                        cloudData.budgets.filterNot { it.id in pendingDeleteBudgetIds }.map { pendingBudgets[it.id] ?: it }
+                    )
+
+                val pendingDebts = localFull.core.debts.filter {
+                    isLocalWriteQueuedOrFailed(syncMap[SyncMetadataEntity.key(SyncEntityType.DEBT, it.id)])
+                }.associateBy { it.id }
+                val pendingDeleteDebtIds = syncMap.values
+                    .filter {
+                        it.entityType == SyncEntityType.DEBT &&
+                            it.ownerProfileId == currentUserId &&
+                            it.syncStatus == SYNC_STATUS_PENDING_DELETE
+                    }.map { it.entityId }.toSet()
+                val mergedDebts = (
+                    pendingDebts.values.filter { p -> cloudData.debts.none { it.id == p.id } } +
+                        cloudData.debts.filterNot { it.id in pendingDeleteDebtIds }.map { pendingDebts[it.id] ?: it }
+                    ).map { debt ->
+                    val meta = localEnrich.debtMeta[debt.id]
+                    if (meta != null) {
+                        debt.copy(
+                            priority = meta.toPriority(),
+                            monthlyInterestPercent = meta.monthlyInterestPercent,
+                            latePenaltyRupiah = meta.latePenaltyRupiah,
+                            minimumPaymentRupiah = meta.minimumPaymentRupiah
+                        )
+                    } else debt
+                }
+
+                val pendingPayments = localFull.core.debtPayments.filter {
+                    isLocalWriteQueuedOrFailed(syncMap[SyncMetadataEntity.key(SyncEntityType.DEBT_PAYMENT, it.id)])
+                }
+                val mergedPayments = (
+                    pendingPayments.filter { p -> cloudData.debtPayments.none { it.id == p.id } } +
+                        cloudData.debtPayments
+                    ).filterNot { it.debtId in pendingDeleteDebtIds }
+
+                val pendingGoals = localFull.core.goals.filter {
+                    isLocalWriteQueuedOrFailed(syncMap[SyncMetadataEntity.key(SyncEntityType.GOAL, it.id)])
+                }.associateBy { it.id }
+                val pendingDeleteGoalIds = syncMap.values
+                    .filter {
+                        it.entityType == SyncEntityType.GOAL &&
+                            it.ownerProfileId == currentUserId &&
+                            it.syncStatus == SYNC_STATUS_PENDING_DELETE
+                    }.map { it.entityId }.toSet()
+                val mergedGoals = (
+                    pendingGoals.values.filter { p -> cloudData.goals.none { it.id == p.id } } +
+                        cloudData.goals.filterNot { it.id in pendingDeleteGoalIds }.map { pendingGoals[it.id] ?: it }
+                    )
+
+                val pendingContribs = localFull.core.goalContributions.filter {
+                    isLocalWriteQueuedOrFailed(syncMap[SyncMetadataEntity.key(SyncEntityType.GOAL_CONTRIBUTION, it.id)])
+                }
+                val mergedContribs = (
+                    pendingContribs.filter { p -> cloudData.goalContributions.none { it.id == p.id } } +
+                        cloudData.goalContributions
+                    ).filterNot { it.goalId in pendingDeleteGoalIds }
+
+                val pendingShop = localFull.core.shoppingItems.filter {
+                    isLocalWriteQueuedOrFailed(syncMap[SyncMetadataEntity.key(SyncEntityType.SHOPPING_ITEM, it.id)])
+                }.associateBy { it.id }
+                val pendingDeleteShopIds = syncMap.values
+                    .filter {
+                        it.entityType == SyncEntityType.SHOPPING_ITEM &&
+                            it.ownerProfileId == currentUserId &&
+                            it.syncStatus == SYNC_STATUS_PENDING_DELETE
+                    }.map { it.entityId }.toSet()
+                val mergedShopping = (
+                    pendingShop.values.filter { p -> cloudData.shoppingItems.none { it.id == p.id } } +
+                        cloudData.shoppingItems.filterNot { it.id in pendingDeleteShopIds }.map { pendingShop[it.id] ?: it }
+                    )
+
+                FinanceDataBundle(
+                    transactions = mergedTxs,
+                    budgets = mergedBudgets,
+                    debts = mergedDebts,
+                    debtPayments = mergedPayments,
+                    goals = mergedGoals,
+                    goalContributions = mergedContribs,
+                    shoppingItems = mergedShopping,
+                    categories = localEnrich.categories,
+                    assets = localEnrich.assets,
+                    resetLogs = localEnrich.resetLogs.filter { !it.isDemoLog }
+                )
+            }
+        }
+        val activeAccounts = if (ctrl.isDemoMode) SampleFinanceData.demoAccounts else SampleFinanceData.localAccounts
+        val categories = activeData.categories
+        val categoryLookup = categories + SampleFinanceData.systemTransferCategories
+
+        val summary = FinanceCalculator.calculateDashboardSummary(
+            transactions = activeData.transactions,
+            categories = categoryLookup,
+            budgets = activeData.budgets,
+            goals = activeData.goals,
+            goalContributions = activeData.goalContributions,
+            debts = activeData.debts,
+            debtPayments = activeData.debtPayments,
+            shoppingItems = activeData.shoppingItems,
+            filter = ctrl.selectedFilter,
+            customRange = ctrl.customRange,
+            referenceDay = ctrl.referenceDay
+        )
+        val balances = FinanceCalculator.calculateAccountBalances(
+            accounts = activeAccounts,
+            transactions = activeData.transactions
+        )
+        val dueRecurring = FinanceCalculator.findDueRecurringProposals(
+            transactions = activeData.transactions,
+            categories = categoryLookup,
+            accounts = activeAccounts,
+            todayEpochDay = ctrl.referenceDay
+        )
+        val analysisReport = RuleAnalysisCalculator.analyze(
+            transactions = activeData.transactions,
+            categories = categoryLookup,
+            budgets = activeData.budgets,
+            debts = activeData.debts,
+            debtPayments = activeData.debtPayments,
+            filter = ctrl.selectedFilter,
+            customRange = ctrl.customRange,
+            referenceDay = ctrl.referenceDay
+        )
+        val report = ReportBuilder.buildReport(
+            transactions = activeData.transactions,
+            categories = categoryLookup,
+            accounts = activeAccounts,
+            budgets = activeData.budgets,
+            filter = ctrl.selectedFilter,
+            customRange = ctrl.customRange,
+            referenceDay = ctrl.referenceDay,
+            isDemoMode = ctrl.isDemoMode
+        )
+        val debtRecs = DebtRecommendationCalculator.buildRecommendations(
+            debtSummaries = summary.debtSummaries,
+            transactions = activeData.transactions,
+            categories = categoryLookup,
+            referenceDay = ctrl.referenceDay
+        )
+        val undoableReset = ctrl.lastUndoableResetLogId?.let { targetId ->
+            activeData.resetLogs.firstOrNull { it.id == targetId && !it.wasUndone }
+        }
+
+        val firebaseUser = if (isOfflineMode) null else runCatching { Firebase.auth.currentUser }.getOrNull()
+        val syncStatusItems = OfflineSyncHelper.buildSyncStatusItems(
+            transactions = activeData.transactions,
+            budgets = activeData.budgets,
+            debts = activeData.debts,
+            debtPayments = activeData.debtPayments,
+            goals = activeData.goals,
+            goalContributions = activeData.goalContributions,
+            shoppingItems = activeData.shoppingItems,
+            assets = activeData.assets,
+            categories = activeData.categories,
+            syncMetadataList = localFull.syncMetaList,
+            currentProfileId = effectiveProfileId,
+            isOfflineMode = isOfflineMode,
+            isDemoMode = ctrl.isDemoMode,
+            conflicts = ctrl.conflicts,
+            failureReasons = ctrl.syncFailureReasons
+        )
+        val syncedCount = syncStatusItems.count { it.status == SyncStateStatus.SYNCED }
+        val pendingSyncCount = syncStatusItems.count { it.status == SyncStateStatus.PENDING_SYNC }
+        val failedCount = syncStatusItems.count { it.status == SyncStateStatus.FAILED }
+        val deviceOnlyCount = syncStatusItems.count { it.status == SyncStateStatus.DEVICE_ONLY }
+        val conflictCount = maxOf(
+            ctrl.conflicts.size,
+            syncStatusItems.count { it.status == SyncStateStatus.CONFLICT }
+        )
+        val resolvedSyncStatus = OfflineSyncHelper.resolveOverallSyncStatus(
+            isDemoMode = ctrl.isDemoMode,
+            isOfflineMode = isOfflineMode,
+            isDeviceOnline = ctrl.isDeviceOnline,
+            hasCompletedInitialCloudCheck = ctrl.hasCompletedInitialCloudCheck,
+            syncedCount = syncedCount,
+            pendingCount = pendingSyncCount,
+            failedCount = failedCount,
+            deviceOnlyCount = deviceOnlyCount,
+            conflictCount = conflictCount
+        )
+        val lastSyncMillis = syncMap.values
+            .filter { it.ownerProfileId == currentUserId && it.lastSyncedAtMillis != null }
+            .maxOfOrNull { it.lastSyncedAtMillis ?: 0L }
+
+        val resolvedDisplayName = when {
+            isOfflineMode -> ctrl.localDisplayNameOverride
+                ?: localFull.localProfile?.displayName
+                ?: currentUserDisplayName
+            else -> familyBundle.cloudProfile?.displayName
+                ?: localFull.localProfile?.displayName
+                ?: firebaseUser?.displayName?.takeIf { it.isNotBlank() }
+                ?: currentUserDisplayName
+        }
+        val resolvedEmail = if (isOfflineMode) {
+            null
+        } else {
+            firebaseUser?.email ?: familyBundle.cloudProfile?.email ?: currentUserEmail
+        }
+        val resolvedProfile = UserProfileState(
+            uid = if (isOfflineMode) "local" else currentUserId,
+            isOfflineProfile = isOfflineMode,
+            displayName = resolvedDisplayName,
+            username = familyBundle.cloudProfile?.username ?: localFull.localProfile?.username,
+            email = resolvedEmail,
+            isEmailVerified = firebaseUser?.isEmailVerified ?: false,
+            photoUri = ctrl.localAvatarPhotoUri
+                ?: localFull.localProfile?.photoUri
+                ?: firebaseUser?.photoUrl?.toString(),
+            linkedMethods = if (isOfflineMode) {
+                listOf(AuthMethodType.OFFLINE_LOCAL)
+            } else {
+                EmailAndAccountAuthHelper.inspectLinkedMethods(firebaseUser)
+            },
+            currency = ctrl.currencyOption,
+            notificationsEnabled = ctrl.notificationsEnabled,
+            dueDebtReminderEnabled = ctrl.dueDebtReminderEnabled,
+            recurringReminderEnabled = ctrl.recurringReminderEnabled,
+            syncStatus = resolvedSyncStatus,
+            syncedCount = syncedCount,
+            pendingSyncCount = pendingSyncCount,
+            failedCount = failedCount,
+            deviceOnlyCount = deviceOnlyCount,
+            conflictCount = conflictCount,
+            lastSyncedAtMillis = lastSyncMillis,
+            lastSafetyBackupLabel = ctrl.lastSafetyBackupLabel
+        )
+
+        MainUiState(
+            isLoading = ctrl.isLoading,
+            isDemoMode = ctrl.isDemoMode,
+            currentUserId = if (isOfflineMode) "local" else currentUserId,
+            currentUserDisplayName = resolvedDisplayName,
+            currentUserEmail = resolvedEmail,
+            cloudErrorMessage = ctrl.cloudErrorMessage,
+            cloudStatusMessage = ctrl.cloudStatusMessage,
+            themePreference = ctrl.themePreference,
+            selectedFilter = ctrl.selectedFilter,
+            customRange = ctrl.customRange,
+            referenceDay = ctrl.referenceDay,
+            accounts = activeAccounts,
+            categories = categories,
+            transactions = activeData.transactions,
+            budgets = activeData.budgets,
+            debtSummaries = summary.debtSummaries,
+            goalSummaries = summary.goalSummaries,
+            goalContributions = activeData.goalContributions,
+            shoppingItems = activeData.shoppingItems,
+            assets = activeData.assets,
+            resetLogs = activeData.resetLogs,
+            lastUndoableResetLog = undoableReset,
+            debtRecommendationReport = debtRecs,
+            selectedShoppingPeriod = ctrl.selectedShoppingPeriod,
+            transactionSearchQuery = ctrl.transactionSearchQuery,
+            transactionTypeFilter = ctrl.transactionTypeFilter,
+            dueRecurringProposals = dueRecurring,
+            families = familyBundle.families,
+            selectedFamilyId = familyBundle.selectedFamilyId,
+            incomingInvitations = familyBundle.incomingInvitations,
+            sentInvitations = familyBundle.sentInvitations,
+            sharedFamilyRecords = familyBundle.sharedRecords,
+            dashboardSummary = summary,
+            accountBalances = balances,
+            ruleAnalysisReport = analysisReport,
+            financialReport = report,
+            isGoogleSheetsConnected = ctrl.isGoogleSheetsConnected,
+            isGoogleSheetsBusy = ctrl.isGoogleSheetsBusy,
+            lastExportedSheet = ctrl.lastExportedSheet,
+            reportMessage = ctrl.reportMessage,
+            reportErrorMessage = ctrl.reportErrorMessage,
+            isOfflineMode = isOfflineMode,
+            isDeviceOnline = ctrl.isDeviceOnline,
+            isSyncingNow = ctrl.isSyncingNow,
+            userProfile = resolvedProfile,
+            pendingLocalMergeSummary = ctrl.pendingLocalMergeSummary,
+            syncConflicts = ctrl.conflicts.values.map { it.conflictItem },
+            syncStatusItems = syncStatusItems
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000L),
+        initialValue = MainUiState(
+            isLoading = true,
+            isDemoMode = appPreferences.isDemoMode(),
+            currentUserId = if (isOfflineMode) "local" else currentUserId,
+            currentUserDisplayName = currentUserDisplayName,
+            currentUserEmail = if (isOfflineMode) null else currentUserEmail,
+            themePreference = appPreferences.getThemePreference(),
+            isOfflineMode = isOfflineMode,
+            isDeviceOnline = initialOnlineState && !isOfflineMode
+        )
+    )
+
+    init {
+        viewModelScope.launch {
+            localRepository?.ensureDefaultCategoriesSeeded()
+            if (isOfflineMode) {
+                if (localRepository != null) {
+                    val existingLocalProfile = localRepository.observeLocalProfile("local").first()
+                    if (existingLocalProfile == null) {
+                        localRepository.upsertLocalProfile(
+                            LocalAccountProfileEntity(
+                                profileId = "local",
+                                displayName = appPreferences.getLocalDisplayName(),
+                                photoUri = appPreferences.getAvatarPhotoUri(),
+                                currencyCode = appPreferences.getCurrencyOption().code,
+                                notificationsEnabled = appPreferences.areNotificationsEnabled()
+                            )
+                        )
+                    }
+                }
+            } else {
+                firestoreRepository.ensureUserProfile(currentUserDisplayName, currentUserEmail)
+                    .onFailure { err ->
+                        controlState.update {
+                            it.copy(cloudErrorMessage = extractFriendlyFirestoreError(err, "Gagal menyinkronkan profil akun."))
+                        }
+                    }
+                checkPendingLocalDataForMerge()
+            }
+            delay(300L)
+            controlState.update { it.copy(isLoading = false) }
+        }
+
+        if (!isOfflineMode && localRepository != null) {
+            viewModelScope.launch {
+                cloudPrivateBundleFlow.collect { cloudData ->
+                    mirrorCloudSnapshotSafely(cloudData)
+                }
+            }
+        }
+    }
+
+    fun dismissCloudMessages() {
+        controlState.update { it.copy(cloudErrorMessage = null, cloudStatusMessage = null) }
+    }
+
+    fun refreshDashboard() {
+        viewModelScope.launch {
+            controlState.update { it.copy(isLoading = true, cloudErrorMessage = null) }
+            if (!isOfflineMode && controlState.value.isDeviceOnline) {
+                syncPendingChanges(showSuccessMessage = false)
+            }
+            delay(400L)
+            controlState.update { it.copy(isLoading = false) }
+        }
+    }
+
+    fun updateDeviceOnlineStatus(online: Boolean) {
+        val prev = controlState.value.isDeviceOnline
+        val effectiveOnline = online && !isOfflineMode
+        controlState.update { it.copy(isDeviceOnline = effectiveOnline) }
+        if (!isOfflineMode && !prev && effectiveOnline) {
+            viewModelScope.launch {
+                syncPendingChanges(showSuccessMessage = false)
+            }
+        }
+    }
+
+    fun setDemoMode(enabled: Boolean) {
+        appPreferences.setDemoMode(enabled)
+        controlState.update { it.copy(isDemoMode = enabled, lastUndoableResetLogId = null) }
+    }
+
+    fun resetDemoData() {
+        val today = DateUtils.todayEpochDay()
+        demoBundle.value = createInitialDemoBundle(today)
+        controlState.update { it.copy(referenceDay = today, lastUndoableResetLogId = null) }
+    }
+
+    fun selectTimeFilter(filter: TimeFilter) {
+        controlState.update { it.copy(selectedFilter = filter) }
+    }
+
+    fun setCustomDateRange(startEpochDay: Long, endEpochDay: Long) {
+        val safeStart = minOf(startEpochDay, endEpochDay)
+        val safeEnd = maxOf(startEpochDay, endEpochDay)
+        controlState.update {
+            it.copy(
+                selectedFilter = TimeFilter.CUSTOM,
+                customRange = DateRange(safeStart, safeEnd)
+            )
+        }
+    }
+
+    private fun launchCloudWrite(
+        fallbackError: String,
+        successMessage: String? = null,
+        block: suspend () -> Result<Unit>
+    ) {
+        viewModelScope.launch {
+            block()
+                .onSuccess {
+                    if (successMessage != null) {
+                        controlState.update {
+                            it.copy(cloudStatusMessage = successMessage, cloudErrorMessage = null)
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    controlState.update {
+                        it.copy(cloudErrorMessage = extractFriendlyFirestoreError(err, fallbackError))
+                    }
+                }
+        }
+    }
+
+    // --- Categories (Create, Edit, Archive) ---
+    fun saveCategory(
+        existingId: String?,
+        name: String,
+        type: TransactionType,
+        colorHex: Long,
+        iconKey: String,
+        incomeRole: CategoryIncomeRole = CategoryIncomeRole.REGULAR_INCOME
+    ): Boolean {
+        val cleanName = name.trim().take(48)
+        if (cleanName.isBlank()) return false
+        val currentCategories = uiState.value.categories
+        val existing = existingId?.let { id -> currentCategories.firstOrNull { it.id == id } }
+        val resolvedRole = when {
+            existing?.id == "cat_loan_receipt" -> CategoryIncomeRole.LOAN_RECEIPT
+            type == TransactionType.EXPENSE -> CategoryIncomeRole.REGULAR_INCOME
+            else -> incomeRole
+        }
+        val category = Category(
+            id = existing?.id ?: "cat_custom_${UUID.randomUUID().toString().take(8)}",
+            name = cleanName,
+            type = existing?.type ?: type,
+            colorHex = colorHex,
+            iconKey = iconKey.ifBlank { "receipt" },
+            isArchived = existing?.isArchived ?: false,
+            isBuiltIn = existing?.isBuiltIn ?: false,
+            incomeRole = resolvedRole
+        )
+
+        if (controlState.value.isDemoMode) {
+            demoBundle.update { b ->
+                val updated = if (existing != null && b.categories.any { it.id == existing.id }) {
+                    b.categories.map { if (it.id == existing.id) category else it }
+                } else {
+                    b.categories + category
+                }
+                b.copy(categories = updated)
+            }
+        } else {
+            viewModelScope.launch {
+                localRepository?.upsertCategory(category)
+                controlState.update {
+                    it.copy(
+                        cloudStatusMessage = "Kategori \"${category.name}\" disimpan.",
+                        cloudErrorMessage = null
+                    )
+                }
+            }
+        }
+        return true
+    }
+
+    fun toggleArchiveCategory(categoryId: String) {
+        val current = uiState.value.categories.firstOrNull { it.id == categoryId } ?: return
+        val updated = current.copy(isArchived = !current.isArchived)
+        if (controlState.value.isDemoMode) {
+            demoBundle.update { b ->
+                b.copy(categories = b.categories.map { if (it.id == categoryId) updated else it })
+            }
+        } else {
+            viewModelScope.launch {
+                localRepository?.upsertCategory(updated)
+                controlState.update {
+                    it.copy(
+                        cloudStatusMessage = if (updated.isArchived) {
+                            "Kategori \"${updated.name}\" diarsipkan. Transaksi lama tetap aman."
+                        } else {
+                            "Kategori \"${updated.name}\" diaktifkan kembali."
+                        },
+                        cloudErrorMessage = null
+                    )
+                }
+            }
+        }
+    }
+
+    // --- Assets ---
+    fun saveAsset(
+        existingId: String?,
+        name: String,
+        categoryLabel: String,
+        ownerName: String,
+        purchaseDateEpochDay: Long?,
+        purchasePriceRupiah: Long,
+        currentEstimatedValueRupiah: Long,
+        note: String
+    ): Boolean {
+        val cleanName = name.trim().take(80)
+        if (cleanName.isBlank() || purchasePriceRupiah < 0L || currentEstimatedValueRupiah < 0L) return false
+        val isDemo = controlState.value.isDemoMode
+        val asset = AssetItem(
+            id = existingId ?: "asset_${UUID.randomUUID().toString().take(8)}",
+            name = cleanName,
+            categoryLabel = categoryLabel.trim().ifBlank { "Aset Keluarga" }.take(50),
+            ownerName = ownerName.trim().ifBlank { "Keluarga" }.take(60),
+            purchaseDateEpochDay = purchaseDateEpochDay,
+            purchasePriceRupiah = purchasePriceRupiah,
+            currentEstimatedValueRupiah = currentEstimatedValueRupiah,
+            note = note.trim().take(240),
+            isDemoData = isDemo
+        )
+
+        if (isDemo) {
+            demoBundle.update { b ->
+                val list = if (existingId != null && b.assets.any { it.id == existingId }) {
+                    b.assets.map { if (it.id == existingId) asset else it }
+                } else {
+                    listOf(asset) + b.assets
+                }
+                b.copy(assets = list)
+            }
+        } else {
+            viewModelScope.launch {
+                localRepository?.upsertAsset(asset)
+                controlState.update {
+                    it.copy(cloudStatusMessage = "Aset \"${asset.name}\" disimpan secara lokal.", cloudErrorMessage = null)
+                }
+            }
+        }
+        return true
+    }
+
+    fun deleteAsset(assetId: String) {
+        if (controlState.value.isDemoMode) {
+            demoBundle.update { b -> b.copy(assets = b.assets.filterNot { it.id == assetId }) }
+        } else {
+            viewModelScope.launch {
+                localRepository?.deleteAsset(assetId)
+                controlState.update {
+                    it.copy(cloudStatusMessage = "Catatan aset dihapus.", cloudErrorMessage = null)
+                }
+            }
+        }
+    }
+
+    private suspend fun syncEntityWrite(
+        entityType: String,
+        entityId: String,
+        localWrite: suspend () -> Unit,
+        cloudWrite: suspend () -> Result<Unit>,
+        offlineQueuedMessage: String = "Perubahan tersimpan di perangkat (Menunggu sinkronisasi)."
+    ): Boolean {
+        localWrite()
+        val key = SyncMetadataEntity.key(entityType, entityId)
+        if (isOfflineMode) {
+            localRepository?.markSyncStatus(
+                entityType = entityType,
+                entityId = entityId,
+                ownerProfileId = "local",
+                syncStatus = SyncRecordStatus.LOCAL_ONLY
+            )
+            controlState.update {
+                it.copy(
+                    cloudStatusMessage = "Catatan tersimpan di perangkat ini.",
+                    cloudErrorMessage = null
+                )
+            }
+            return true
+        }
+        if (!controlState.value.isDeviceOnline) {
+            localRepository?.markSyncStatus(
+                entityType = entityType,
+                entityId = entityId,
+                ownerProfileId = currentUserId,
+                syncStatus = SyncRecordStatus.PENDING_SYNC
+            )
+            controlState.update {
+                it.copy(
+                    syncFailureReasons = it.syncFailureReasons - key,
+                    cloudStatusMessage = offlineQueuedMessage,
+                    cloudErrorMessage = null
+                )
+            }
+            return false
+        }
+        localRepository?.markSyncStatus(
+            entityType = entityType,
+            entityId = entityId,
+            ownerProfileId = currentUserId,
+            syncStatus = SyncRecordStatus.PENDING_SYNC
+        )
+        return cloudWrite()
+            .onSuccess {
+                localRepository?.markSyncStatus(
+                    entityType = entityType,
+                    entityId = entityId,
+                    ownerProfileId = currentUserId,
+                    syncStatus = SyncRecordStatus.SYNCED,
+                    lastSyncedAtMillis = System.currentTimeMillis()
+                )
+                controlState.update {
+                    it.copy(
+                        syncFailureReasons = it.syncFailureReasons - key,
+                        hasCompletedInitialCloudCheck = true,
+                        cloudStatusMessage = "Perubahan disimpan & tersinkron ke cloud.",
+                        cloudErrorMessage = null
+                    )
+                }
+            }
+            .onFailure { err ->
+                val safeReason = OfflineSyncHelper.sanitizeSyncFailureReason(err)
+                localRepository?.markSyncStatus(
+                    entityType = entityType,
+                    entityId = entityId,
+                    ownerProfileId = currentUserId,
+                    syncStatus = SyncRecordStatus.FAILED
+                )
+                controlState.update {
+                    it.copy(
+                        syncFailureReasons = it.syncFailureReasons + (key to safeReason),
+                        cloudStatusMessage = null,
+                        cloudErrorMessage = safeReason
+                    )
+                }
+            }
+            .isSuccess
+    }
+
+    private suspend fun syncEntityDelete(
+        entityType: String,
+        entityId: String,
+        localDelete: suspend () -> Unit,
+        cloudDelete: suspend () -> Result<Unit>
+    ) {
+        val key = SyncMetadataEntity.key(entityType, entityId)
+        if (isOfflineMode) {
+            localDelete()
+            controlState.update {
+                it.copy(cloudStatusMessage = "Catatan dihapus dari perangkat.", cloudErrorMessage = null)
+            }
+            return
+        }
+        if (!controlState.value.isDeviceOnline) {
+            localRepository?.markSyncStatus(
+                entityType = entityType,
+                entityId = entityId,
+                ownerProfileId = currentUserId,
+                syncStatus = SYNC_STATUS_PENDING_DELETE
+            )
+            controlState.update {
+                it.copy(
+                    syncFailureReasons = it.syncFailureReasons - key,
+                    cloudStatusMessage = "Penghapusan disimpan lokal. Menunggu sinkronisasi saat online.",
+                    cloudErrorMessage = null
+                )
+            }
+            return
+        }
+        cloudDelete()
+            .onSuccess {
+                localDelete()
+                controlState.update {
+                    it.copy(
+                        syncFailureReasons = it.syncFailureReasons - key,
+                        cloudStatusMessage = "Catatan dihapus dari perangkat & cloud.",
+                        cloudErrorMessage = null
+                    )
+                }
+            }
+            .onFailure { err ->
+                val safeReason = OfflineSyncHelper.sanitizeSyncFailureReason(err)
+                localRepository?.markSyncStatus(
+                    entityType = entityType,
+                    entityId = entityId,
+                    ownerProfileId = currentUserId,
+                    syncStatus = SYNC_STATUS_PENDING_DELETE
+                )
+                controlState.update {
+                    it.copy(
+                        syncFailureReasons = it.syncFailureReasons + (key to safeReason),
+                        cloudErrorMessage = safeReason
+                    )
+                }
+            }
+    }
+
+    // --- Transaction Reset (Preview, Execute, Undo, Persistent Logs) ---
+    fun previewTransactionReset(scope: TransactionResetScope): ResetTransactionPreview {
+        return TransactionResetHelper.buildPreview(
+            transactions = uiState.value.transactions,
+            scope = scope,
+            referenceDay = controlState.value.referenceDay
+        )
+    }
+
+    fun executeTransactionReset(scope: TransactionResetScope) {
+        val preview = previewTransactionReset(scope)
+        if (preview.matchingTransactions.isEmpty()) {
+            controlState.update {
+                it.copy(
+                    cloudStatusMessage = "Tidak ada transaksi pada periode ${preview.periodLabel} untuk direset.",
+                    cloudErrorMessage = null
+                )
+            }
+            return
+        }
+
+        val isDemo = controlState.value.isDemoMode
+        val deletedIds = preview.matchingTransactions.map { it.id }.toSet()
+        val logId = "rst_${UUID.randomUUID().toString().take(8)}"
+        val log = ResetLogItem(
+            id = logId,
+            scope = scope,
+            periodLabel = preview.periodLabel,
+            deletedCount = preview.transactionCount,
+            totalAmountRupiah = preview.totalNominalRupiah,
+            snapshotJson = TransactionResetHelper.encodeTransactionsSnapshot(preview.matchingTransactions),
+            wasUndone = false,
+            isDemoLog = isDemo,
+            createdAtMillis = System.currentTimeMillis()
+        )
+
+        when {
+            isDemo -> {
+                demoBundle.update { b ->
+                    b.copy(
+                        transactions = b.transactions.filterNot { it.id in deletedIds },
+                        resetLogs = listOf(log) + b.resetLogs
+                    )
+                }
+                controlState.update {
+                    it.copy(
+                        lastUndoableResetLogId = logId,
+                        cloudStatusMessage = "Reset ${preview.transactionCount} transaksi (${preview.periodLabel}) selesai. Profil, kategori, utang, aset, target dana & belanja tetap aman.",
+                        cloudErrorMessage = null
+                    )
+                }
+            }
+            isOfflineMode -> {
+                viewModelScope.launch {
+                    localRepository?.deleteTransactionsByIds(deletedIds.toList())
+                    localRepository?.insertResetLog(log)
+                    controlState.update {
+                        it.copy(
+                            lastUndoableResetLogId = logId,
+                            cloudStatusMessage = "Reset ${preview.transactionCount} transaksi lokal (${preview.periodLabel}) selesai. Profil, kategori, utang, aset, target dana & belanja tetap aman.",
+                            cloudErrorMessage = null
+                        )
+                    }
+                }
+            }
+            else -> {
+                viewModelScope.launch {
+                    if (controlState.value.isDeviceOnline) {
+                        firestoreRepository.deleteTransactionsByIds(deletedIds.toList())
+                            .onSuccess {
+                                localRepository?.deleteTransactionsByIds(deletedIds.toList())
+                                localRepository?.insertResetLog(log)
+                                controlState.update {
+                                    it.copy(
+                                        lastUndoableResetLogId = logId,
+                                        cloudStatusMessage = "Reset ${preview.transactionCount} transaksi (${preview.periodLabel}) selesai. Profil, kategori, utang, aset, target dana & belanja tetap aman.",
+                                        cloudErrorMessage = null
+                                    )
+                                }
+                            }
+                            .onFailure { err ->
+                                controlState.update {
+                                    it.copy(cloudErrorMessage = extractFriendlyFirestoreError(err, "Gagal mereset transaksi."))
+                                }
+                            }
+                    } else {
+                        val now = System.currentTimeMillis()
+                        val pendingDeletes = deletedIds.map { txId ->
+                            SyncMetadataEntity(
+                                entityKey = SyncMetadataEntity.key(SyncEntityType.TRANSACTION, txId),
+                                entityType = SyncEntityType.TRANSACTION,
+                                entityId = txId,
+                                ownerProfileId = currentUserId,
+                                syncStatus = SYNC_STATUS_PENDING_DELETE,
+                                updatedAtMillis = now
+                            )
+                        }
+                        localRepository?.upsertSyncMetadataBatch(pendingDeletes)
+                        localRepository?.insertResetLog(log)
+                        controlState.update {
+                            it.copy(
+                                lastUndoableResetLogId = logId,
+                                cloudStatusMessage = "Reset ${preview.transactionCount} transaksi (${preview.periodLabel}) dicatat lokal (Menunggu sinkronisasi).",
+                                cloudErrorMessage = null
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun undoTransactionReset(logId: String) {
+        val log = uiState.value.resetLogs.firstOrNull { it.id == logId && !it.wasUndone } ?: return
+        val restored = TransactionResetHelper.decodeTransactionsSnapshot(log.snapshotJson)
+        if (restored.isEmpty()) return
+
+        when {
+            controlState.value.isDemoMode -> {
+                demoBundle.update { b ->
+                    val existingIds = b.transactions.map { it.id }.toSet()
+                    val toRestore = restored.filterNot { it.id in existingIds }
+                    b.copy(
+                        transactions = toRestore + b.transactions,
+                        resetLogs = b.resetLogs.map { if (it.id == logId) it.copy(wasUndone = true) else it }
+                    )
+                }
+                controlState.update {
+                    it.copy(
+                        lastUndoableResetLogId = if (it.lastUndoableResetLogId == logId) null else it.lastUndoableResetLogId,
+                        cloudStatusMessage = "${restored.size} transaksi berhasil dipulihkan (Reset dibatalkan).",
+                        cloudErrorMessage = null
+                    )
+                }
+            }
+            isOfflineMode -> {
+                viewModelScope.launch {
+                    localRepository?.upsertTransactionsBatch(restored)
+                    val metaEntities = restored
+                        .filter {
+                            it.nature != TransactionNature.STANDARD ||
+                                it.linkedDebtId != null ||
+                                it.linkedGoalId != null
+                        }
+                        .map { tx ->
+                            TransactionMetadataEntity(
+                                txId = tx.id,
+                                nature = tx.nature.name,
+                                linkedDebtId = tx.linkedDebtId,
+                                linkedGoalId = tx.linkedGoalId
+                            )
+                        }
+                    localRepository?.upsertTransactionMetadataBatch(metaEntities)
+                    val now = System.currentTimeMillis()
+                    localRepository?.upsertSyncMetadataBatch(
+                        restored.map { tx ->
+                            SyncMetadataEntity(
+                                entityKey = SyncMetadataEntity.key(SyncEntityType.TRANSACTION, tx.id),
+                                entityType = SyncEntityType.TRANSACTION,
+                                entityId = tx.id,
+                                ownerProfileId = "local",
+                                syncStatus = SyncRecordStatus.LOCAL_ONLY,
+                                updatedAtMillis = now
+                            )
+                        }
+                    )
+                    localRepository?.markResetLogUndone(logId, true)
+                    controlState.update {
+                        it.copy(
+                            lastUndoableResetLogId = if (it.lastUndoableResetLogId == logId) null else it.lastUndoableResetLogId,
+                            cloudStatusMessage = "${restored.size} transaksi lokal berhasil dipulihkan (Reset dibatalkan).",
+                            cloudErrorMessage = null
+                        )
+                    }
+                }
+            }
+            else -> {
+                viewModelScope.launch {
+                    localRepository?.upsertTransactionsBatch(restored)
+                    val metaEntities = restored
+                        .filter {
+                            it.nature != TransactionNature.STANDARD ||
+                                it.linkedDebtId != null ||
+                                it.linkedGoalId != null
+                        }
+                        .map { tx ->
+                            TransactionMetadataEntity(
+                                txId = tx.id,
+                                nature = tx.nature.name,
+                                linkedDebtId = tx.linkedDebtId,
+                                linkedGoalId = tx.linkedGoalId
+                            )
+                        }
+                    localRepository?.upsertTransactionMetadataBatch(metaEntities)
+                    firestoreRepository.upsertTransactionsBatch(restored)
+                        .onSuccess {
+                            val now = System.currentTimeMillis()
+                            localRepository?.upsertSyncMetadataBatch(
+                                restored.map { tx ->
+                                    SyncMetadataEntity(
+                                        entityKey = SyncMetadataEntity.key(SyncEntityType.TRANSACTION, tx.id),
+                                        entityType = SyncEntityType.TRANSACTION,
+                                        entityId = tx.id,
+                                        ownerProfileId = currentUserId,
+                                        syncStatus = SyncRecordStatus.SYNCED,
+                                        updatedAtMillis = now,
+                                        lastSyncedAtMillis = now
+                                    )
+                                }
+                            )
+                            localRepository?.markResetLogUndone(logId, true)
+                            controlState.update {
+                                it.copy(
+                                    lastUndoableResetLogId = if (it.lastUndoableResetLogId == logId) null else it.lastUndoableResetLogId,
+                                    cloudStatusMessage = "${restored.size} transaksi berhasil dipulihkan (Reset dibatalkan).",
+                                    cloudErrorMessage = null
+                                )
+                            }
+                        }
+                        .onFailure { err ->
+                            val now = System.currentTimeMillis()
+                            localRepository?.upsertSyncMetadataBatch(
+                                restored.map { tx ->
+                                    SyncMetadataEntity(
+                                        entityKey = SyncMetadataEntity.key(SyncEntityType.TRANSACTION, tx.id),
+                                        entityType = SyncEntityType.TRANSACTION,
+                                        entityId = tx.id,
+                                        ownerProfileId = currentUserId,
+                                        syncStatus = SyncRecordStatus.PENDING_SYNC,
+                                        updatedAtMillis = now
+                                    )
+                                }
+                            )
+                            localRepository?.markResetLogUndone(logId, true)
+                            controlState.update {
+                                it.copy(cloudErrorMessage = extractFriendlyFirestoreError(err, "Dipulihkan lokal, menunggu sinkronisasi cloud."))
+                            }
+                        }
+                }
+            }
+        }
+    }
+
+    fun dismissResetUndoBanner() {
+        controlState.update { it.copy(lastUndoableResetLogId = null) }
+    }
+
+    // --- Transactions ---
+    fun saveTransaction(
+        existingId: String?,
+        type: TransactionType,
+        amountRupiah: Long,
+        categoryId: String,
+        accountId: String,
+        dateEpochDay: Long,
+        note: String,
+        isRecurring: Boolean,
+        recurrenceFrequency: RecurrenceFrequency?,
+        linkedDebtId: String? = null,
+        createDebtFromLoan: Boolean = false,
+        loanPartyName: String = "",
+        loanDueDateEpochDay: Long? = null,
+        loanPriority: DebtPriority = DebtPriority.MEDIUM
+    ): Boolean {
+        val validation = TransactionValidator.validate(
+            rawDigits = amountRupiah.toString(),
+            dateEpochDay = dateEpochDay,
+            todayEpochDay = controlState.value.referenceDay
+        )
+        if (!validation.isValid) return false
+
+        val isDemo = controlState.value.isDemoMode
+        val categoryLookup = (uiState.value.categories + SampleFinanceData.systemTransferCategories).associateBy { it.id }
+        val selectedCat = categoryLookup[categoryId]
+        val existingTx = existingId?.let { findTransactionById(it) }
+
+        val effectiveNature = when {
+            type == TransactionType.INCOME &&
+                (categoryId == "cat_loan_receipt" || selectedCat?.incomeRole == CategoryIncomeRole.LOAN_RECEIPT) ->
+                TransactionNature.LOAN_RECEIPT
+            categoryId == "cat_debt_payment" -> TransactionNature.DEBT_PAYMENT
+            categoryId == "cat_goal_transfer" -> TransactionNature.GOAL_TRANSFER
+            else -> TransactionNature.STANDARD
+        }
+
+        val effectiveFreq = if (isRecurring) (recurrenceFrequency ?: RecurrenceFrequency.MONTHLY) else null
+        val nextDue = if (isRecurring && effectiveFreq != null) {
+            DateUtils.nextRecurrenceEpochDay(dateEpochDay, effectiveFreq)
+        } else null
+
+        var createdDebtItem: DebtItem? = null
+        val resolvedLinkedDebtId: String? = when (effectiveNature) {
+            TransactionNature.LOAN_RECEIPT -> {
+                when {
+                    !linkedDebtId.isNullOrBlank() -> linkedDebtId
+                    createDebtFromLoan && existingTx?.linkedDebtId == null -> {
+                        val newDebtId = "debt_loan_${UUID.randomUUID().toString().take(8)}"
+                        createdDebtItem = DebtItem(
+                            id = newDebtId,
+                            kind = DebtKind.DEBT,
+                            partyName = loanPartyName.trim().ifBlank {
+                                note.trim().take(50).ifBlank { "Penerimaan Pinjaman" }
+                            },
+                            initialPrincipalRupiah = amountRupiah,
+                            dueDateEpochDay = loanDueDateEpochDay,
+                            scheduleLabel = "Dari penerimaan pinjaman",
+                            note = note.trim().ifBlank { "Ditautkan dari transaksi penerimaan pinjaman" },
+                            isDemoData = isDemo,
+                            priority = loanPriority
+                        )
+                        newDebtId
+                    }
+                    else -> existingTx?.linkedDebtId
+                }
+            }
+            TransactionNature.DEBT_PAYMENT -> linkedDebtId ?: existingTx?.linkedDebtId
+            else -> null
+        }
+
+        val resolvedLinkedGoalId = if (effectiveNature == TransactionNature.GOAL_TRANSFER) {
+            existingTx?.linkedGoalId
+        } else null
+
+        val txId = existingId ?: "tx_${UUID.randomUUID().toString().take(8)}"
+        val tx = Transaction(
+            id = txId,
+            type = type,
+            amountRupiah = amountRupiah,
+            categoryId = categoryId,
+            accountId = accountId,
+            dateEpochDay = dateEpochDay,
+            note = note.trim(),
+            isRecurring = isRecurring,
+            recurrenceFrequency = effectiveFreq,
+            nextDueEpochDay = nextDue,
+            isDemoData = isDemo,
+            nature = effectiveNature,
+            linkedDebtId = resolvedLinkedDebtId,
+            linkedGoalId = resolvedLinkedGoalId
+        )
+
+        if (isDemo) {
+            demoBundle.update { bundle ->
+                val updatedTxs = if (existingId != null && bundle.transactions.any { it.id == existingId }) {
+                    bundle.transactions.map { if (it.id == existingId) tx else it }
+                } else {
+                    listOf(tx) + bundle.transactions
+                }
+                val updatedDebts = if (createdDebtItem != null && bundle.debts.none { it.id == createdDebtItem!!.id }) {
+                    bundle.debts + createdDebtItem!!
+                } else {
+                    bundle.debts
+                }
+                bundle.copy(transactions = updatedTxs, debts = updatedDebts)
+            }
+        } else {
+            viewModelScope.launch {
+                syncEntityWrite(
+                    entityType = SyncEntityType.TRANSACTION,
+                    entityId = tx.id,
+                    localWrite = {
+                        localRepository?.upsertTransaction(tx)
+                        if (effectiveNature != TransactionNature.STANDARD ||
+                            resolvedLinkedDebtId != null ||
+                            resolvedLinkedGoalId != null
+                        ) {
+                            localRepository?.upsertTransactionMetadata(
+                                txId = tx.id,
+                                nature = effectiveNature,
+                                linkedDebtId = resolvedLinkedDebtId,
+                                linkedGoalId = resolvedLinkedGoalId
+                            )
+                        } else {
+                            localRepository?.deleteTransactionMetadataByIds(listOf(tx.id))
+                        }
+                    },
+                    cloudWrite = { firestoreRepository.upsertTransaction(tx) },
+                    offlineQueuedMessage = "Transaksi tersimpan lokal. Menunggu sinkronisasi ke cloud."
+                )
+                if (createdDebtItem != null) {
+                    val newDebt = createdDebtItem!!
+                    syncEntityWrite(
+                        entityType = SyncEntityType.DEBT,
+                        entityId = newDebt.id,
+                        localWrite = { localRepository?.upsertDebt(newDebt) },
+                        cloudWrite = { firestoreRepository.upsertDebt(newDebt) },
+                        offlineQueuedMessage = "Utang tertaut tersimpan lokal. Menunggu sinkronisasi."
+                    )
+                }
+            }
+        }
+        return true
+    }
+
+    fun deleteTransaction(transactionId: String) {
+        if (controlState.value.isDemoMode) {
+            demoBundle.update { b -> b.copy(transactions = b.transactions.filterNot { it.id == transactionId }) }
+        } else {
+            viewModelScope.launch {
+                syncEntityDelete(
+                    entityType = SyncEntityType.TRANSACTION,
+                    entityId = transactionId,
+                    localDelete = { localRepository?.deleteTransaction(transactionId) },
+                    cloudDelete = { firestoreRepository.deleteTransaction(transactionId) }
+                )
+            }
+        }
+    }
+
+    fun approveRecurringProposal(proposal: RecurringDueProposal) {
+        val template = proposal.templateTransaction
+        val freq = template.recurrenceFrequency ?: return
+        val today = controlState.value.referenceDay
+        val recordedDate = minOf(proposal.dueEpochDay, today)
+        val nextDue = DateUtils.nextRecurrenceEpochDay(proposal.dueEpochDay, freq)
+
+        val approvedTx = Transaction(
+            id = "tx_rec_${UUID.randomUUID().toString().take(8)}",
+            type = template.type,
+            amountRupiah = template.amountRupiah,
+            categoryId = template.categoryId,
+            accountId = template.accountId,
+            dateEpochDay = recordedDate,
+            note = if (template.note.isNotBlank()) "${template.note} (Berulang disetujui)" else "Transaksi berulang disetujui",
+            isRecurring = false,
+            recurrenceFrequency = null,
+            nextDueEpochDay = null,
+            isDemoData = controlState.value.isDemoMode
+        )
+        val updatedTemplate = template.copy(nextDueEpochDay = nextDue)
+
+        if (controlState.value.isDemoMode) {
+            demoBundle.update { b ->
+                b.copy(
+                    transactions = listOf(approvedTx) + b.transactions.map {
+                        if (it.id == template.id) updatedTemplate else it
+                    }
+                )
+            }
+        } else {
+            viewModelScope.launch {
+                syncEntityWrite(
+                    entityType = SyncEntityType.TRANSACTION,
+                    entityId = approvedTx.id,
+                    localWrite = { localRepository?.upsertTransaction(approvedTx) },
+                    cloudWrite = { firestoreRepository.upsertTransaction(approvedTx) }
+                )
+                syncEntityWrite(
+                    entityType = SyncEntityType.TRANSACTION,
+                    entityId = updatedTemplate.id,
+                    localWrite = { localRepository?.upsertTransaction(updatedTemplate) },
+                    cloudWrite = { firestoreRepository.upsertTransaction(updatedTemplate) }
+                )
+            }
+        }
+    }
+
+    fun skipRecurringProposal(proposal: RecurringDueProposal) {
+        val template = proposal.templateTransaction
+        val freq = template.recurrenceFrequency ?: return
+        val nextDue = DateUtils.nextRecurrenceEpochDay(proposal.dueEpochDay, freq)
+        val updatedTemplate = template.copy(nextDueEpochDay = nextDue)
+
+        if (controlState.value.isDemoMode) {
+            demoBundle.update { b ->
+                b.copy(transactions = b.transactions.map { if (it.id == template.id) updatedTemplate else it })
+            }
+        } else {
+            viewModelScope.launch {
+                syncEntityWrite(
+                    entityType = SyncEntityType.TRANSACTION,
+                    entityId = updatedTemplate.id,
+                    localWrite = { localRepository?.upsertTransaction(updatedTemplate) },
+                    cloudWrite = { firestoreRepository.upsertTransaction(updatedTemplate) }
+                )
+            }
+        }
+    }
+
+    // --- Budgets ---
+    fun upsertBudget(categoryId: String, limitRupiah: Long) {
+        if (limitRupiah <= 0L) return
+        val isDemo = controlState.value.isDemoMode
+        val existing = uiState.value.budgets.firstOrNull { it.categoryId == categoryId }
+        val budget = BudgetItem(
+            id = existing?.id ?: "bgt_$categoryId",
+            categoryId = categoryId,
+            limitRupiah = limitRupiah,
+            isDemoData = isDemo
+        )
+        if (isDemo) {
+            demoBundle.update { b ->
+                val list = if (b.budgets.any { it.id == budget.id }) {
+                    b.budgets.map { if (it.id == budget.id) budget else it }
+                } else b.budgets + budget
+                b.copy(budgets = list)
+            }
+        } else {
+            viewModelScope.launch {
+                syncEntityWrite(
+                    entityType = SyncEntityType.BUDGET,
+                    entityId = budget.id,
+                    localWrite = { localRepository?.upsertBudget(budget) },
+                    cloudWrite = { firestoreRepository.upsertBudget(budget) }
+                )
+            }
+        }
+    }
+
+    fun deleteBudget(budgetId: String) {
+        if (controlState.value.isDemoMode) {
+            demoBundle.update { b -> b.copy(budgets = b.budgets.filterNot { it.id == budgetId }) }
+        } else {
+            viewModelScope.launch {
+                syncEntityDelete(
+                    entityType = SyncEntityType.BUDGET,
+                    entityId = budgetId,
+                    localDelete = { localRepository?.deleteBudget(budgetId) },
+                    cloudDelete = { firestoreRepository.deleteBudget(budgetId) }
+                )
+            }
+        }
+    }
+
+    // --- Debts & Payments (Strictly Private to UID, NEVER Auto-Shared) ---
+    fun saveDebt(
+        existingId: String?,
+        kind: DebtKind,
+        partyName: String,
+        initialPrincipalRupiah: Long,
+        dueDateEpochDay: Long?,
+        scheduleLabel: String,
+        note: String,
+        priority: DebtPriority = DebtPriority.MEDIUM,
+        monthlyInterestPercent: Double? = null,
+        latePenaltyRupiah: Long? = null,
+        minimumPaymentRupiah: Long? = null
+    ) {
+        if (partyName.isBlank() || initialPrincipalRupiah <= 0L) return
+        val isDemo = controlState.value.isDemoMode
+        val item = DebtItem(
+            id = existingId ?: "debt_${UUID.randomUUID().toString().take(8)}",
+            kind = kind,
+            partyName = partyName.trim(),
+            initialPrincipalRupiah = initialPrincipalRupiah,
+            dueDateEpochDay = dueDateEpochDay,
+            scheduleLabel = scheduleLabel.trim().ifBlank { "Jadwal fleksibel" },
+            note = note.trim(),
+            isDemoData = isDemo,
+            priority = priority,
+            monthlyInterestPercent = monthlyInterestPercent?.takeIf { it > 0.0 },
+            latePenaltyRupiah = latePenaltyRupiah?.takeIf { it > 0L },
+            minimumPaymentRupiah = minimumPaymentRupiah?.takeIf { it > 0L }
+        )
+        if (isDemo) {
+            demoBundle.update { b ->
+                val list = if (existingId != null && b.debts.any { it.id == existingId }) {
+                    b.debts.map { if (it.id == existingId) item else it }
+                } else b.debts + item
+                b.copy(debts = list)
+            }
+        } else {
+            viewModelScope.launch {
+                syncEntityWrite(
+                    entityType = SyncEntityType.DEBT,
+                    entityId = item.id,
+                    localWrite = { localRepository?.upsertDebt(item) },
+                    cloudWrite = { firestoreRepository.upsertDebt(item) }
+                )
+            }
+        }
+    }
+
+    fun deleteDebt(debtId: String) {
+        if (controlState.value.isDemoMode) {
+            demoBundle.update { b ->
+                b.copy(
+                    debts = b.debts.filterNot { it.id == debtId },
+                    debtPayments = b.debtPayments.filterNot { it.debtId == debtId }
+                )
+            }
+        } else {
+            viewModelScope.launch {
+                syncEntityDelete(
+                    entityType = SyncEntityType.DEBT,
+                    entityId = debtId,
+                    localDelete = { localRepository?.deleteDebt(debtId) },
+                    cloudDelete = { firestoreRepository.deleteDebt(debtId) }
+                )
+            }
+        }
+    }
+
+    fun recordDebtPayment(
+        debtId: String,
+        amountRupiah: Long,
+        paidDateEpochDay: Long,
+        note: String,
+        alsoRecordTransaction: Boolean,
+        accountId: String
+    ) {
+        if (amountRupiah <= 0L) return
+        val isDemo = controlState.value.isDemoMode
+        val targetDebt = uiState.value.debtSummaries.firstOrNull { it.debt.id == debtId }?.debt ?: return
+        val payment = DebtPayment(
+            id = "dp_${UUID.randomUUID().toString().take(8)}",
+            debtId = debtId,
+            amountRupiah = amountRupiah,
+            paidDateEpochDay = paidDateEpochDay,
+            note = note.trim(),
+            isDemoData = isDemo
+        )
+        val optionalTx = if (alsoRecordTransaction) {
+            val isDebt = targetDebt.kind == DebtKind.DEBT
+            Transaction(
+                id = "tx_debt_${UUID.randomUUID().toString().take(8)}",
+                type = if (isDebt) TransactionType.EXPENSE else TransactionType.INCOME,
+                amountRupiah = amountRupiah,
+                categoryId = "cat_debt_payment",
+                accountId = accountId,
+                dateEpochDay = paidDateEpochDay,
+                note = "Pembayaran ${targetDebt.kind.label.lowercase()}: ${targetDebt.partyName}",
+                isDemoData = isDemo,
+                nature = TransactionNature.DEBT_PAYMENT,
+                linkedDebtId = debtId
+            )
+        } else null
+
+        if (isDemo) {
+            demoBundle.update { b ->
+                b.copy(
+                    debtPayments = listOf(payment) + b.debtPayments,
+                    transactions = if (optionalTx != null) listOf(optionalTx) + b.transactions else b.transactions
+                )
+            }
+        } else {
+            viewModelScope.launch {
+                syncEntityWrite(
+                    entityType = SyncEntityType.DEBT_PAYMENT,
+                    entityId = payment.id,
+                    localWrite = { localRepository?.upsertDebtPayment(payment) },
+                    cloudWrite = { firestoreRepository.upsertDebtPayment(payment) }
+                )
+                if (optionalTx != null) {
+                    syncEntityWrite(
+                        entityType = SyncEntityType.TRANSACTION,
+                        entityId = optionalTx.id,
+                        localWrite = {
+                            localRepository?.upsertTransaction(optionalTx)
+                            localRepository?.upsertTransactionMetadata(
+                                txId = optionalTx.id,
+                                nature = TransactionNature.DEBT_PAYMENT,
+                                linkedDebtId = debtId
+                            )
+                        },
+                        cloudWrite = { firestoreRepository.upsertTransaction(optionalTx) }
+                    )
+                }
+            }
+        }
+    }
+
+    // --- Goals & Contributions ---
+    fun saveGoal(
+        existingId: String?,
+        title: String,
+        categoryLabel: String,
+        targetRupiah: Long,
+        initialCollectedRupiah: Long,
+        targetDateEpochDay: Long?
+    ) {
+        if (title.isBlank() || targetRupiah <= 0L) return
+        val isDemo = controlState.value.isDemoMode
+        val goalId = existingId ?: "goal_${UUID.randomUUID().toString().take(8)}"
+        val goal = GoalItem(
+            id = goalId,
+            title = title.trim(),
+            categoryLabel = categoryLabel.trim().ifBlank { "Tabungan Keluarga" },
+            targetRupiah = targetRupiah,
+            targetDateEpochDay = targetDateEpochDay,
+            isDemoData = isDemo
+        )
+        val initialContrib = if (existingId == null && initialCollectedRupiah > 0L) {
+            GoalContribution(
+                id = "gc_${UUID.randomUUID().toString().take(8)}",
+                goalId = goalId,
+                amountRupiah = initialCollectedRupiah,
+                dateEpochDay = controlState.value.referenceDay,
+                note = "Saldo awal target",
+                isDemoData = isDemo
+            )
+        } else null
+
+        if (isDemo) {
+            demoBundle.update { b ->
+                val list = if (existingId != null && b.goals.any { it.id == existingId }) {
+                    b.goals.map { if (it.id == existingId) goal else it }
+                } else b.goals + goal
+                b.copy(
+                    goals = list,
+                    goalContributions = if (initialContrib != null) b.goalContributions + initialContrib else b.goalContributions
+                )
+            }
+        } else {
+            viewModelScope.launch {
+                val goalSynced = syncEntityWrite(
+                    entityType = SyncEntityType.GOAL,
+                    entityId = goal.id,
+                    localWrite = { localRepository?.upsertGoal(goal) },
+                    cloudWrite = { firestoreRepository.upsertGoal(goal) }
+                )
+                if (initialContrib != null && (goalSynced || isOfflineMode)) {
+                    syncEntityWrite(
+                        entityType = SyncEntityType.GOAL_CONTRIBUTION,
+                        entityId = initialContrib.id,
+                        localWrite = { localRepository?.upsertGoalContribution(initialContrib) },
+                        cloudWrite = { firestoreRepository.upsertGoalContribution(initialContrib) }
+                    )
+                } else if (initialContrib != null) {
+                    localRepository?.upsertGoalContribution(initialContrib)
+                    localRepository?.markSyncStatus(
+                        entityType = SyncEntityType.GOAL_CONTRIBUTION,
+                        entityId = initialContrib.id,
+                        ownerProfileId = currentUserId,
+                        syncStatus = SyncRecordStatus.PENDING_SYNC
+                    )
+                }
+            }
+        }
+    }
+
+    fun addGoalContribution(
+        goalId: String,
+        amountRupiah: Long,
+        note: String,
+        sourceAccountId: String? = null
+    ) {
+        if (amountRupiah <= 0L) return
+        val isDemo = controlState.value.isDemoMode
+        val today = controlState.value.referenceDay
+        val goalTitle = uiState.value.goalSummaries.firstOrNull { it.goal.id == goalId }?.goal?.title ?: "Target Dana"
+        val cleanNote = note.trim().ifBlank { "Setoran target dana" }
+        val contrib = GoalContribution(
+            id = "gc_${UUID.randomUUID().toString().take(8)}",
+            goalId = goalId,
+            amountRupiah = amountRupiah,
+            dateEpochDay = today,
+            note = cleanNote,
+            isDemoData = isDemo
+        )
+        val transferTx = sourceAccountId?.takeIf { it.isNotBlank() }?.let { accId ->
+            Transaction(
+                id = "tx_goal_${UUID.randomUUID().toString().take(8)}",
+                type = TransactionType.EXPENSE,
+                amountRupiah = amountRupiah,
+                categoryId = "cat_goal_transfer",
+                accountId = accId,
+                dateEpochDay = today,
+                note = "Transfer target $goalTitle: $cleanNote",
+                isDemoData = isDemo,
+                nature = TransactionNature.GOAL_TRANSFER,
+                linkedGoalId = goalId
+            )
+        }
+
+        if (isDemo) {
+            demoBundle.update { b ->
+                b.copy(
+                    goalContributions = listOf(contrib) + b.goalContributions,
+                    transactions = if (transferTx != null) listOf(transferTx) + b.transactions else b.transactions
+                )
+            }
+        } else {
+            viewModelScope.launch {
+                syncEntityWrite(
+                    entityType = SyncEntityType.GOAL_CONTRIBUTION,
+                    entityId = contrib.id,
+                    localWrite = { localRepository?.upsertGoalContribution(contrib) },
+                    cloudWrite = { firestoreRepository.upsertGoalContribution(contrib) }
+                )
+                if (transferTx != null) {
+                    syncEntityWrite(
+                        entityType = SyncEntityType.TRANSACTION,
+                        entityId = transferTx.id,
+                        localWrite = {
+                            localRepository?.upsertTransaction(transferTx)
+                            localRepository?.upsertTransactionMetadata(
+                                txId = transferTx.id,
+                                nature = TransactionNature.GOAL_TRANSFER,
+                                linkedGoalId = goalId
+                            )
+                        },
+                        cloudWrite = { firestoreRepository.upsertTransaction(transferTx) }
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteGoal(goalId: String) {
+        if (controlState.value.isDemoMode) {
+            demoBundle.update { b ->
+                b.copy(
+                    goals = b.goals.filterNot { it.id == goalId },
+                    goalContributions = b.goalContributions.filterNot { it.goalId == goalId }
+                )
+            }
+        } else {
+            viewModelScope.launch {
+                syncEntityDelete(
+                    entityType = SyncEntityType.GOAL,
+                    entityId = goalId,
+                    localDelete = { localRepository?.deleteGoal(goalId) },
+                    cloudDelete = { firestoreRepository.deleteGoal(goalId) }
+                )
+            }
+        }
+    }
+
+    // --- Shopping List ---
+    fun selectShoppingPeriod(period: ShoppingPeriod) {
+        controlState.update { it.copy(selectedShoppingPeriod = period) }
+    }
+
+    fun saveShoppingItem(
+        existingId: String?,
+        name: String,
+        quantityLabel: String,
+        estimatedPriceRupiah: Long,
+        categoryId: String,
+        period: ShoppingPeriod
+    ) {
+        if (name.isBlank() || estimatedPriceRupiah <= 0L) return
+        val isDemo = controlState.value.isDemoMode
+        val existing = existingId?.let { id -> uiState.value.shoppingItems.firstOrNull { it.id == id } }
+        val item = ShoppingItem(
+            id = existingId ?: "shop_${UUID.randomUUID().toString().take(8)}",
+            name = name.trim(),
+            quantityLabel = quantityLabel.trim().ifBlank { "1 unit" },
+            estimatedPriceRupiah = estimatedPriceRupiah,
+            categoryId = categoryId,
+            period = period,
+            isPurchased = existing?.isPurchased ?: false,
+            convertedTransactionId = existing?.convertedTransactionId,
+            isDemoData = isDemo,
+            createdAtEpochDay = existing?.createdAtEpochDay ?: controlState.value.referenceDay
+        )
+        if (isDemo) {
+            demoBundle.update { b ->
+                val list = if (existingId != null && b.shoppingItems.any { it.id == existingId }) {
+                    b.shoppingItems.map { if (it.id == existingId) item else it }
+                } else listOf(item) + b.shoppingItems
+                b.copy(shoppingItems = list)
+            }
+        } else {
+            viewModelScope.launch {
+                syncEntityWrite(
+                    entityType = SyncEntityType.SHOPPING_ITEM,
+                    entityId = item.id,
+                    localWrite = { localRepository?.upsertShoppingItem(item) },
+                    cloudWrite = { firestoreRepository.upsertShoppingItem(item) }
+                )
+            }
+        }
+    }
+
+    fun toggleShoppingPurchased(itemId: String) {
+        val current = uiState.value.shoppingItems.firstOrNull { it.id == itemId } ?: return
+        val updated = current.copy(isPurchased = !current.isPurchased)
+        if (controlState.value.isDemoMode) {
+            demoBundle.update { b ->
+                b.copy(shoppingItems = b.shoppingItems.map { if (it.id == itemId) updated else it })
+            }
+        } else {
+            viewModelScope.launch {
+                syncEntityWrite(
+                    entityType = SyncEntityType.SHOPPING_ITEM,
+                    entityId = updated.id,
+                    localWrite = { localRepository?.upsertShoppingItem(updated) },
+                    cloudWrite = { firestoreRepository.upsertShoppingItem(updated) }
+                )
+            }
+        }
+    }
+
+    fun deleteShoppingItem(itemId: String) {
+        if (controlState.value.isDemoMode) {
+            demoBundle.update { b -> b.copy(shoppingItems = b.shoppingItems.filterNot { it.id == itemId }) }
+        } else {
+            viewModelScope.launch {
+                syncEntityDelete(
+                    entityType = SyncEntityType.SHOPPING_ITEM,
+                    entityId = itemId,
+                    localDelete = { localRepository?.deleteShoppingItem(itemId) },
+                    cloudDelete = { firestoreRepository.deleteShoppingItem(itemId) }
+                )
+            }
+        }
+    }
+
+    fun convertShoppingItemsToExpense(
+        itemsToConvert: List<ShoppingItem>,
+        accountId: String,
+        dateEpochDay: Long
+    ) {
+        val eligible = itemsToConvert.filter { it.isPurchased && it.convertedTransactionId == null && it.estimatedPriceRupiah > 0L }
+        if (eligible.isEmpty()) return
+        val isDemo = controlState.value.isDemoMode
+
+        val newTransactions = mutableListOf<Transaction>()
+        val updatedItemsMap = mutableMapOf<String, ShoppingItem>()
+
+        eligible.groupBy { it.categoryId }.forEach { (catId, group) ->
+            val txId = "tx_shop_${UUID.randomUUID().toString().take(8)}"
+            val totalAmount = group.sumOf { it.estimatedPriceRupiah }
+            val namesSummary = group.joinToString(", ") { "${it.name} (${it.quantityLabel})" }
+            newTransactions.add(
+                Transaction(
+                    id = txId,
+                    type = TransactionType.EXPENSE,
+                    amountRupiah = totalAmount,
+                    categoryId = catId,
+                    accountId = accountId,
+                    dateEpochDay = dateEpochDay,
+                    note = "Belanja (${group.first().period.label}): $namesSummary",
+                    isDemoData = isDemo
+                )
+            )
+            group.forEach { item ->
+                updatedItemsMap[item.id] = item.copy(convertedTransactionId = txId)
+            }
+        }
+
+        if (isDemo) {
+            demoBundle.update { b ->
+                b.copy(
+                    transactions = newTransactions + b.transactions,
+                    shoppingItems = b.shoppingItems.map { updatedItemsMap[it.id] ?: it }
+                )
+            }
+        } else {
+            viewModelScope.launch {
+                newTransactions.forEach { tx ->
+                    syncEntityWrite(
+                        entityType = SyncEntityType.TRANSACTION,
+                        entityId = tx.id,
+                        localWrite = { localRepository?.upsertTransaction(tx) },
+                        cloudWrite = { firestoreRepository.upsertTransaction(tx) }
+                    )
+                }
+                updatedItemsMap.values.forEach { shop ->
+                    syncEntityWrite(
+                        entityType = SyncEntityType.SHOPPING_ITEM,
+                        entityId = shop.id,
+                        localWrite = { localRepository?.upsertShoppingItem(shop) },
+                        cloudWrite = { firestoreRepository.upsertShoppingItem(shop) }
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearLocalData() {
+        if (isOfflineMode) {
+            viewModelScope.launch {
+                localRepository?.clearAllLocalDataIncludingAssetsAndLogs()
+                controlState.update {
+                    it.copy(
+                        cloudStatusMessage = "Semua data keuangan offline di perangkat ini telah dihapus.",
+                        cloudErrorMessage = null
+                    )
+                }
+            }
+        } else {
+            launchCloudWrite(
+                fallbackError = "Gagal menghapus catatan akun dari Cloud Firestore.",
+                successMessage = "Semua catatan pribadi Anda telah dihapus dari Cloud Firestore."
+            ) {
+                val res = firestoreRepository.clearAllUserData()
+                if (res.isSuccess) {
+                    localRepository?.clearAllLocalData()
+                }
+                res
+            }
+        }
+    }
+
+    // --- Family Sharing Actions (Explicit Opt-In & Invitation Flow) ---
+
+    fun selectFamily(familyId: String) {
+        selectedFamilyIdFlow.value = familyId
+    }
+
+    fun createFamily(name: String) {
+        viewModelScope.launch {
+            firestoreRepository.createFamily(name, currentUserDisplayName)
+                .onSuccess { newFamilyId ->
+                    selectedFamilyIdFlow.value = newFamilyId
+                    controlState.update {
+                        it.copy(
+                            cloudStatusMessage = "Ruang keluarga \"$name\" dibuat. Hanya Anda yang tergabung saat ini.",
+                            cloudErrorMessage = null
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    controlState.update {
+                        it.copy(cloudErrorMessage = extractFriendlyFirestoreError(err, "Gagal membuat ruang keluarga."))
+                    }
+                }
+        }
+    }
+
+    fun inviteFamilyMember(family: FamilyGroup, inviteeEmail: String) {
+        launchCloudWrite(
+            fallbackError = "Gagal mengirim undangan keluarga.",
+            successMessage = "Undangan dikirim ke $inviteeEmail. Anggota baru bisa mengakses setelah menerima undangan."
+        ) {
+            firestoreRepository.sendFamilyInvitation(family, inviteeEmail, currentUserDisplayName)
+        }
+    }
+
+    fun acceptInvitation(invitation: FamilyInvitation) {
+        launchCloudWrite(
+            fallbackError = "Gagal menerima undangan keluarga.",
+            successMessage = "Undangan ke ${invitation.familyName} diterima."
+        ) {
+            firestoreRepository.acceptInvitation(invitation, currentUserDisplayName)
+                .also { result ->
+                    if (result.isSuccess) selectedFamilyIdFlow.value = invitation.familyId
+                }
+        }
+    }
+
+    fun declineInvitation(invitationId: String) {
+        launchCloudWrite(
+            fallbackError = "Gagal menolak undangan keluarga.",
+            successMessage = "Undangan ditolak."
+        ) {
+            firestoreRepository.declineInvitation(invitationId)
+        }
+    }
+
+    fun revokeMemberAccess(family: FamilyGroup, targetUid: String) {
+        val relatedInviteId = uiState.value.sentInvitations.firstOrNull {
+            it.familyId == family.id && it.inviteeUid == targetUid
+        }?.id
+        val sharedRecordIds = uiState.value.sharedFamilyRecords
+            .filter { it.familyId == family.id }
+            .map { it.id }
+
+        launchCloudWrite(
+            fallbackError = "Gagal mencabut akses anggota.",
+            successMessage = "Akses anggota berhasil dicabut dari ruang keluarga."
+        ) {
+            firestoreRepository.revokeMemberAccess(family, targetUid, relatedInviteId, sharedRecordIds)
+        }
+    }
+
+    fun revokePendingInvitation(invitationId: String) {
+        launchCloudWrite(
+            fallbackError = "Gagal mencabut undangan.",
+            successMessage = "Undangan dicabut."
+        ) {
+            firestoreRepository.revokePendingInvitation(invitationId)
+        }
+    }
+
+    fun leaveFamily(family: FamilyGroup) {
+        val sharedRecordIds = uiState.value.sharedFamilyRecords
+            .filter { it.familyId == family.id }
+            .map { it.id }
+        launchCloudWrite(
+            fallbackError = "Gagal keluar dari ruang keluarga.",
+            successMessage = "Anda telah keluar dari ${family.name}."
+        ) {
+            firestoreRepository.leaveFamily(family, sharedRecordIds)
+        }
+    }
+
+    fun shareTransactionToFamily(family: FamilyGroup, transaction: Transaction) {
+        if (controlState.value.isDemoMode || transaction.isDemoData) {
+            controlState.update {
+                it.copy(cloudErrorMessage = "Data contoh Mode Demo tidak dapat dibagikan ke ruang keluarga.")
+            }
+            return
+        }
+        val categoryName = (uiState.value.categories + SampleFinanceData.systemTransferCategories)
+            .firstOrNull { it.id == transaction.categoryId }?.name ?: "Lainnya"
+        launchCloudWrite(
+            fallbackError = "Gagal membagikan transaksi ke ruang keluarga.",
+            successMessage = "Transaksi \"$categoryName\" dibagikan ke ${family.name}."
+        ) {
+            firestoreRepository.shareTransactionToFamily(family, transaction, categoryName, currentUserDisplayName)
+        }
+    }
+
+    fun deleteSharedRecord(familyId: String, recordId: String) {
+        launchCloudWrite(
+            fallbackError = "Gagal menghapus catatan bersama.",
+            successMessage = "Catatan bersama dihapus."
+        ) {
+            firestoreRepository.deleteSharedRecord(familyId, recordId)
+        }
+    }
+
+    fun updateTransactionSearchQuery(query: String) {
+        controlState.update { it.copy(transactionSearchQuery = query) }
+    }
+
+    fun selectTransactionTypeFilter(type: TransactionType?) {
+        controlState.update { it.copy(transactionTypeFilter = type) }
+    }
+
+    fun setThemePreference(preference: ThemePreference) {
+        appPreferences.setThemePreference(preference)
+        controlState.update { it.copy(themePreference = preference) }
+    }
+
+    fun toggleQuickTheme(currentlyDark: Boolean) {
+        val next = if (currentlyDark) ThemePreference.LIGHT else ThemePreference.DARK
+        setThemePreference(next)
+    }
+
+    fun findTransactionById(id: String): Transaction? {
+        return uiState.value.transactions.firstOrNull { it.id == id }
+    }
+
+    // --- Reports & Google Sheets Integration ---
+
+    fun setReportFeedback(message: String?, isError: Boolean = false) {
+        controlState.update {
+            if (isError) {
+                it.copy(reportErrorMessage = message, reportMessage = null)
+            } else {
+                it.copy(reportMessage = message, reportErrorMessage = null)
+            }
+        }
+    }
+
+    fun dismissReportMessages() {
+        controlState.update { it.copy(reportMessage = null, reportErrorMessage = null) }
+    }
+
+    fun onGoogleSheetsAuthorized(accessToken: String) {
+        sheetsAccessToken = accessToken
+        controlState.update {
+            it.copy(
+                isGoogleSheetsConnected = true,
+                isGoogleSheetsBusy = false,
+                reportMessage = "Akun Google berhasil dihubungkan dengan izin Google Sheets.",
+                reportErrorMessage = null
+            )
+        }
+    }
+
+    fun disconnectGoogleSheets() {
+        sheetsAccessToken = null
+        controlState.update {
+            it.copy(
+                isGoogleSheetsConnected = false,
+                isGoogleSheetsBusy = false,
+                lastExportedSheet = null,
+                reportMessage = "Koneksi Google Sheets diputuskan."
+            )
+        }
+    }
+
+    fun setGoogleSheetsBusy(busy: Boolean) {
+        controlState.update { it.copy(isGoogleSheetsBusy = busy) }
+    }
+
+    fun exportReportToGoogleSheets() {
+        val token = sheetsAccessToken
+        if (!controlState.value.isGoogleSheetsConnected || token.isNullOrBlank()) {
+            setReportFeedback(
+                "Hubungkan akun Google dan setujui izin Google Sheets terlebih dahulu.",
+                isError = true
+            )
+            return
+        }
+        val report = uiState.value.financialReport
+        viewModelScope.launch {
+            controlState.update {
+                it.copy(isGoogleSheetsBusy = true, reportErrorMessage = null, reportMessage = null)
+            }
+            GoogleSheetsExporter.exportReportToGoogleSheets(token, report)
+                .onSuccess { result ->
+                    controlState.update {
+                        it.copy(
+                            isGoogleSheetsBusy = false,
+                            lastExportedSheet = result,
+                            reportMessage = "Laporan berhasil diekspor ke Google Sheets: \"${result.title}\".",
+                            reportErrorMessage = null
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    val msg = err.localizedMessage ?: "Gagal mengekspor laporan ke Google Sheets."
+                    val tokenInvalid = msg.contains("HTTP 401") || msg.contains("HTTP 403")
+                    if (tokenInvalid) {
+                        sheetsAccessToken = null
+                    }
+                    controlState.update {
+                        it.copy(
+                            isGoogleSheetsBusy = false,
+                            isGoogleSheetsConnected = if (tokenInvalid) false else it.isGoogleSheetsConnected,
+                            reportErrorMessage = msg
+                        )
+                    }
+                }
+        }
+    }
+
+    // --- Offline Mirror, Merge, Conflict Resolution, Profile & Backup ---
+
+    private suspend fun readLocalSnapshot(): LocalDataSnapshot {
+        val repo = localRepository ?: return LocalDataSnapshot()
+        return LocalDataSnapshot(
+            transactions = repo.localTransactions.first(),
+            budgets = repo.localBudgets.first(),
+            debts = repo.localDebts.first(),
+            debtPayments = repo.localDebtPayments.first(),
+            goals = repo.localGoals.first(),
+            goalContributions = repo.localGoalContributions.first(),
+            shoppingItems = repo.localShoppingItems.first(),
+            assets = repo.localAssets.first()
+        )
+    }
+
+    private suspend fun mirrorCloudSnapshotSafely(cloudData: FinanceDataBundle) {
+        val repo = localRepository ?: return
+        val syncMap = repo.getAllSyncMetadataOnce().associateBy { it.entityKey }
+        val now = System.currentTimeMillis()
+        val syncToUpsert = mutableListOf<SyncMetadataEntity>()
+
+        suspend fun <T> safeMirror(
+            entityType: String,
+            items: List<T>,
+            idSelector: (T) -> String,
+            saveLocal: suspend (T) -> Unit
+        ) {
+            for (item in items) {
+                val id = idSelector(item)
+                val key = SyncMetadataEntity.key(entityType, id)
+                val meta = syncMap[key]
+                // Never silently overwrite local-only, pending-sync, pending-delete, or conflicted rows
+                if (meta != null && (meta.ownerProfileId != currentUserId || meta.syncStatus != SyncRecordStatus.SYNCED)) {
+                    continue
+                }
+                val isUnmarkedLegacy = meta == null && when (entityType) {
+                    SyncEntityType.TRANSACTION -> repo.localTransactions.first().any { it.id == id }
+                    SyncEntityType.BUDGET -> repo.localBudgets.first().any { it.id == id }
+                    SyncEntityType.DEBT -> repo.localDebts.first().any { it.id == id }
+                    SyncEntityType.GOAL -> repo.localGoals.first().any { it.id == id }
+                    SyncEntityType.SHOPPING_ITEM -> repo.localShoppingItems.first().any { it.id == id }
+                    else -> false
+                }
+                if (isUnmarkedLegacy) continue
+                saveLocal(item)
+                syncToUpsert.add(
+                    SyncMetadataEntity(
+                        entityKey = key,
+                        entityType = entityType,
+                        entityId = id,
+                        ownerProfileId = currentUserId,
+                        syncStatus = SyncRecordStatus.SYNCED,
+                        updatedAtMillis = now,
+                        lastSyncedAtMillis = now
+                    )
+                )
+            }
+        }
+
+        safeMirror(SyncEntityType.TRANSACTION, cloudData.transactions, { it.id }) { repo.upsertTransaction(it) }
+        safeMirror(SyncEntityType.BUDGET, cloudData.budgets, { it.id }) { repo.upsertBudget(it) }
+        safeMirror(SyncEntityType.DEBT, cloudData.debts, { it.id }) { repo.upsertDebt(it) }
+        safeMirror(SyncEntityType.DEBT_PAYMENT, cloudData.debtPayments, { it.id }) { repo.upsertDebtPayment(it) }
+        safeMirror(SyncEntityType.GOAL, cloudData.goals, { it.id }) { repo.upsertGoal(it) }
+        safeMirror(SyncEntityType.GOAL_CONTRIBUTION, cloudData.goalContributions, { it.id }) { repo.upsertGoalContribution(it) }
+        safeMirror(SyncEntityType.SHOPPING_ITEM, cloudData.shoppingItems, { it.id }) { repo.upsertShoppingItem(it) }
+
+        if (syncToUpsert.isNotEmpty()) {
+            repo.upsertSyncMetadataBatch(syncToUpsert)
+        }
+    }
+
+    private suspend fun checkPendingLocalDataForMerge() {
+        val repo = localRepository ?: return
+        if (appPreferences.hasResolvedLocalMergeForUid(currentUserId)) return
+        val snapshot = readLocalSnapshot()
+        val syncMeta = repo.getAllSyncMetadataOnce()
+        val summary = OfflineSyncHelper.computePendingLocalMergeSummary(snapshot, syncMeta)
+        if (summary.totalCount > 0) {
+            controlState.update { it.copy(pendingLocalMergeSummary = summary) }
+        }
+    }
+
+    fun mergeLocalDataToCloud() {
+        if (isOfflineMode) return
+        val repo = localRepository ?: return
+        viewModelScope.launch {
+            controlState.update { it.copy(isSyncingNow = true, cloudErrorMessage = null) }
+            val snapshot = readLocalSnapshot()
+            val syncMap = repo.getAllSyncMetadataOnce().associateBy { it.entityKey }
+            val cloud = cloudPrivateBundleFlow.first()
+            val cloudTxMap = cloud.transactions.associateBy { it.id }
+            val cloudBudgetMap = cloud.budgets.associateBy { it.id }
+            val cloudDebtMap = cloud.debts.associateBy { it.id }
+            val cloudGoalMap = cloud.goals.associateBy { it.id }
+            val cloudShopMap = cloud.shoppingItems.associateBy { it.id }
+
+            val newConflicts = mutableMapOf<String, ConflictPayloadPair>()
+            val now = System.currentTimeMillis()
+            var mergedCount = 0
+            var skippedDupCount = 0
+
+            val localTxs = snapshot.transactions.filter {
+                !it.isDemoData && OfflineSyncHelper.isOwnedByLocalOrLegacy(SyncEntityType.TRANSACTION, it.id, syncMap)
+            }
+            for (tx in localTxs) {
+                val cloudMatch = cloudTxMap[tx.id]
+                if (cloudMatch != null) {
+                    if (OfflineSyncHelper.areTransactionsContentEqual(tx, cloudMatch)) {
+                        repo.markSyncStatus(SyncEntityType.TRANSACTION, tx.id, currentUserId, SyncRecordStatus.SYNCED, now)
+                        skippedDupCount++
+                    } else {
+                        val pair = OfflineSyncHelper.buildTransactionConflict(tx, cloudMatch)
+                        newConflicts[pair.conflictItem.entityType + ":" + pair.conflictItem.entityId] = pair
+                        repo.markSyncStatus(SyncEntityType.TRANSACTION, tx.id, currentUserId, SyncRecordStatus.CONFLICT)
+                    }
+                } else if (OfflineSyncHelper.hasTransactionFingerprintMatch(tx, cloud.transactions)) {
+                    repo.markSyncStatus(SyncEntityType.TRANSACTION, tx.id, currentUserId, SyncRecordStatus.SYNCED, now)
+                    skippedDupCount++
+                } else {
+                    if (firestoreRepository.upsertTransaction(tx).isSuccess) {
+                        repo.markSyncStatus(SyncEntityType.TRANSACTION, tx.id, currentUserId, SyncRecordStatus.SYNCED, now)
+                        mergedCount++
+                    }
+                }
+            }
+
+            val localBudgets = snapshot.budgets.filter {
+                !it.isDemoData && OfflineSyncHelper.isOwnedByLocalOrLegacy(SyncEntityType.BUDGET, it.id, syncMap)
+            }
+            for (b in localBudgets) {
+                val cloudMatch = cloudBudgetMap[b.id]
+                if (cloudMatch != null) {
+                    if (OfflineSyncHelper.areBudgetsContentEqual(b, cloudMatch)) {
+                        repo.markSyncStatus(SyncEntityType.BUDGET, b.id, currentUserId, SyncRecordStatus.SYNCED, now)
+                    } else {
+                        val pair = OfflineSyncHelper.buildBudgetConflict(b, cloudMatch)
+                        newConflicts[pair.conflictItem.entityType + ":" + pair.conflictItem.entityId] = pair
+                        repo.markSyncStatus(SyncEntityType.BUDGET, b.id, currentUserId, SyncRecordStatus.CONFLICT)
+                    }
+                } else if (firestoreRepository.upsertBudget(b).isSuccess) {
+                    repo.markSyncStatus(SyncEntityType.BUDGET, b.id, currentUserId, SyncRecordStatus.SYNCED, now)
+                    mergedCount++
+                }
+            }
+
+            val localDebts = snapshot.debts.filter {
+                !it.isDemoData && OfflineSyncHelper.isOwnedByLocalOrLegacy(SyncEntityType.DEBT, it.id, syncMap)
+            }
+            for (d in localDebts) {
+                val cloudMatch = cloudDebtMap[d.id]
+                if (cloudMatch != null) {
+                    if (OfflineSyncHelper.areDebtsContentEqual(d, cloudMatch)) {
+                        repo.markSyncStatus(SyncEntityType.DEBT, d.id, currentUserId, SyncRecordStatus.SYNCED, now)
+                    } else {
+                        val pair = OfflineSyncHelper.buildDebtConflict(d, cloudMatch)
+                        newConflicts[pair.conflictItem.entityType + ":" + pair.conflictItem.entityId] = pair
+                        repo.markSyncStatus(SyncEntityType.DEBT, d.id, currentUserId, SyncRecordStatus.CONFLICT)
+                    }
+                } else if (firestoreRepository.upsertDebt(d).isSuccess) {
+                    repo.markSyncStatus(SyncEntityType.DEBT, d.id, currentUserId, SyncRecordStatus.SYNCED, now)
+                    mergedCount++
+                }
+            }
+            for (p in snapshot.debtPayments) {
+                if (OfflineSyncHelper.isOwnedByLocalOrLegacy(SyncEntityType.DEBT_PAYMENT, p.id, syncMap)) {
+                    if (firestoreRepository.upsertDebtPayment(p).isSuccess) {
+                        repo.markSyncStatus(SyncEntityType.DEBT_PAYMENT, p.id, currentUserId, SyncRecordStatus.SYNCED, now)
+                    }
+                }
+            }
+
+            val localGoals = snapshot.goals.filter {
+                !it.isDemoData && OfflineSyncHelper.isOwnedByLocalOrLegacy(SyncEntityType.GOAL, it.id, syncMap)
+            }
+            for (g in localGoals) {
+                val cloudMatch = cloudGoalMap[g.id]
+                if (cloudMatch != null) {
+                    if (OfflineSyncHelper.areGoalsContentEqual(g, cloudMatch)) {
+                        repo.markSyncStatus(SyncEntityType.GOAL, g.id, currentUserId, SyncRecordStatus.SYNCED, now)
+                    } else {
+                        val pair = OfflineSyncHelper.buildGoalConflict(g, cloudMatch)
+                        newConflicts[pair.conflictItem.entityType + ":" + pair.conflictItem.entityId] = pair
+                        repo.markSyncStatus(SyncEntityType.GOAL, g.id, currentUserId, SyncRecordStatus.CONFLICT)
+                    }
+                } else if (firestoreRepository.upsertGoal(g).isSuccess) {
+                    repo.markSyncStatus(SyncEntityType.GOAL, g.id, currentUserId, SyncRecordStatus.SYNCED, now)
+                    mergedCount++
+                }
+            }
+            for (gc in snapshot.goalContributions) {
+                if (OfflineSyncHelper.isOwnedByLocalOrLegacy(SyncEntityType.GOAL_CONTRIBUTION, gc.id, syncMap)) {
+                    if (firestoreRepository.upsertGoalContribution(gc).isSuccess) {
+                        repo.markSyncStatus(SyncEntityType.GOAL_CONTRIBUTION, gc.id, currentUserId, SyncRecordStatus.SYNCED, now)
+                    }
+                }
+            }
+
+            val localShop = snapshot.shoppingItems.filter {
+                !it.isDemoData && OfflineSyncHelper.isOwnedByLocalOrLegacy(SyncEntityType.SHOPPING_ITEM, it.id, syncMap)
+            }
+            for (s in localShop) {
+                val cloudMatch = cloudShopMap[s.id]
+                if (cloudMatch != null) {
+                    if (OfflineSyncHelper.areShoppingContentEqual(s, cloudMatch)) {
+                        repo.markSyncStatus(SyncEntityType.SHOPPING_ITEM, s.id, currentUserId, SyncRecordStatus.SYNCED, now)
+                    } else {
+                        val pair = OfflineSyncHelper.buildShoppingConflict(s, cloudMatch)
+                        newConflicts[pair.conflictItem.entityType + ":" + pair.conflictItem.entityId] = pair
+                        repo.markSyncStatus(SyncEntityType.SHOPPING_ITEM, s.id, currentUserId, SyncRecordStatus.CONFLICT)
+                    }
+                } else if (firestoreRepository.upsertShoppingItem(s).isSuccess) {
+                    repo.markSyncStatus(SyncEntityType.SHOPPING_ITEM, s.id, currentUserId, SyncRecordStatus.SYNCED, now)
+                    mergedCount++
+                }
+            }
+
+            appPreferences.markLocalMergeResolvedForUid(currentUserId)
+            val statusMsg = buildString {
+                append("$mergedCount catatan lokal digabungkan ke akun")
+                if (skippedDupCount > 0) append(", $skippedDupCount duplikat dilewati")
+                if (newConflicts.isNotEmpty()) append(", ${newConflicts.size} konflik butuh pilihan Anda")
+                append(".")
+            }
+            controlState.update {
+                it.copy(
+                    isSyncingNow = false,
+                    pendingLocalMergeSummary = null,
+                    conflicts = it.conflicts + newConflicts,
+                    cloudStatusMessage = statusMsg
+                )
+            }
+        }
+    }
+
+    fun keepLocalDataOfflineOnly() {
+        if (isOfflineMode) return
+        val repo = localRepository ?: return
+        viewModelScope.launch {
+            val snapshot = readLocalSnapshot()
+            val syncMap = repo.getAllSyncMetadataOnce().associateBy { it.entityKey }
+            val now = System.currentTimeMillis()
+            val entities = mutableListOf<SyncMetadataEntity>()
+
+            fun markLocalIfLegacy(type: String, id: String) {
+                val key = SyncMetadataEntity.key(type, id)
+                if (syncMap[key] == null) {
+                    entities.add(SyncMetadataEntity(key, type, id, "local", SyncRecordStatus.LOCAL_ONLY, now))
+                }
+            }
+
+            snapshot.transactions.forEach { markLocalIfLegacy(SyncEntityType.TRANSACTION, it.id) }
+            snapshot.budgets.forEach { markLocalIfLegacy(SyncEntityType.BUDGET, it.id) }
+            snapshot.debts.forEach { markLocalIfLegacy(SyncEntityType.DEBT, it.id) }
+            snapshot.debtPayments.forEach { markLocalIfLegacy(SyncEntityType.DEBT_PAYMENT, it.id) }
+            snapshot.goals.forEach { markLocalIfLegacy(SyncEntityType.GOAL, it.id) }
+            snapshot.goalContributions.forEach { markLocalIfLegacy(SyncEntityType.GOAL_CONTRIBUTION, it.id) }
+            snapshot.shoppingItems.forEach { markLocalIfLegacy(SyncEntityType.SHOPPING_ITEM, it.id) }
+
+            repo.upsertSyncMetadataBatch(entities)
+            appPreferences.markLocalMergeResolvedForUid(currentUserId)
+            controlState.update {
+                it.copy(
+                    pendingLocalMergeSummary = null,
+                    cloudStatusMessage = "Data lokal tetap disimpan offline di Profil Lokal dan tidak diunggah ke cloud."
+                )
+            }
+        }
+    }
+
+    private fun createPreOverwriteSafetyBackup(prefix: String): Result<String?> {
+        val saver = saveSafetyBackup ?: return Result.success(null)
+        val snapshotJson = buildBackupJson()
+        return saver(snapshotJson, prefix).map { savedLabel ->
+            controlState.update { it.copy(lastSafetyBackupLabel = savedLabel) }
+            savedLabel
+        }
+    }
+
+    fun resolveSyncConflict(conflict: SyncConflictItem, action: SyncConflictAction) {
+        val repo = localRepository ?: return
+        val key = "${conflict.entityType}:${conflict.entityId}"
+        val pair = controlState.value.conflicts[key] ?: return
+        viewModelScope.launch {
+            var safetyBackupName: String? = null
+            if (action == SyncConflictAction.USE_LOCAL || action == SyncConflictAction.USE_CLOUD) {
+                val backupResult = createPreOverwriteSafetyBackup("conflict_${conflict.entityId}")
+                if (backupResult.isFailure) {
+                    controlState.update {
+                        it.copy(
+                            cloudErrorMessage = "Cadangan keamanan otomatis gagal dibuat. Penggantian dibatalkan agar data tidak hilang."
+                        )
+                    }
+                    return@launch
+                }
+                safetyBackupName = backupResult.getOrNull()
+            }
+
+            val now = System.currentTimeMillis()
+            val cloudWriteResult: Result<Unit> = when (pair) {
+                is ConflictPayloadPair.TxPair -> {
+                    when (action) {
+                        SyncConflictAction.USE_LOCAL -> {
+                            firestoreRepository.upsertTransaction(pair.local).also {
+                                if (it.isSuccess) repo.upsertTransaction(pair.local)
+                            }
+                        }
+                        SyncConflictAction.USE_CLOUD -> {
+                            repo.upsertTransaction(pair.cloud)
+                            Result.success(Unit)
+                        }
+                        SyncConflictAction.KEEP_BOTH -> {
+                            val dupCopy = pair.local.copy(id = "tx_lokal_${UUID.randomUUID().toString().take(8)}")
+                            firestoreRepository.upsertTransaction(dupCopy).also {
+                                if (it.isSuccess) {
+                                    repo.upsertTransaction(dupCopy)
+                                    repo.upsertTransaction(pair.cloud)
+                                    repo.markSyncStatus(SyncEntityType.TRANSACTION, dupCopy.id, currentUserId, SyncRecordStatus.SYNCED, now)
+                                }
+                            }
+                        }
+                    }
+                }
+                is ConflictPayloadPair.BudgetPair -> {
+                    when (action) {
+                        SyncConflictAction.USE_LOCAL -> {
+                            firestoreRepository.upsertBudget(pair.local).also {
+                                if (it.isSuccess) repo.upsertBudget(pair.local)
+                            }
+                        }
+                        SyncConflictAction.USE_CLOUD -> {
+                            repo.upsertBudget(pair.cloud)
+                            Result.success(Unit)
+                        }
+                        SyncConflictAction.KEEP_BOTH -> {
+                            val chosen = pair.local
+                            firestoreRepository.upsertBudget(chosen).also {
+                                if (it.isSuccess) repo.upsertBudget(chosen)
+                            }
+                        }
+                    }
+                }
+                is ConflictPayloadPair.DebtPair -> {
+                    when (action) {
+                        SyncConflictAction.USE_LOCAL -> {
+                            firestoreRepository.upsertDebt(pair.local).also {
+                                if (it.isSuccess) repo.upsertDebt(pair.local)
+                            }
+                        }
+                        SyncConflictAction.USE_CLOUD -> {
+                            repo.upsertDebt(pair.cloud)
+                            Result.success(Unit)
+                        }
+                        SyncConflictAction.KEEP_BOTH -> {
+                            val dupCopy = pair.local.copy(id = "debt_lokal_${UUID.randomUUID().toString().take(8)}")
+                            firestoreRepository.upsertDebt(dupCopy).also {
+                                if (it.isSuccess) {
+                                    repo.upsertDebt(dupCopy)
+                                    repo.upsertDebt(pair.cloud)
+                                    repo.markSyncStatus(SyncEntityType.DEBT, dupCopy.id, currentUserId, SyncRecordStatus.SYNCED, now)
+                                }
+                            }
+                        }
+                    }
+                }
+                is ConflictPayloadPair.GoalPair -> {
+                    when (action) {
+                        SyncConflictAction.USE_LOCAL -> {
+                            firestoreRepository.upsertGoal(pair.local).also {
+                                if (it.isSuccess) repo.upsertGoal(pair.local)
+                            }
+                        }
+                        SyncConflictAction.USE_CLOUD -> {
+                            repo.upsertGoal(pair.cloud)
+                            Result.success(Unit)
+                        }
+                        SyncConflictAction.KEEP_BOTH -> {
+                            val dupCopy = pair.local.copy(id = "goal_lokal_${UUID.randomUUID().toString().take(8)}")
+                            firestoreRepository.upsertGoal(dupCopy).also {
+                                if (it.isSuccess) {
+                                    repo.upsertGoal(dupCopy)
+                                    repo.upsertGoal(pair.cloud)
+                                    repo.markSyncStatus(SyncEntityType.GOAL, dupCopy.id, currentUserId, SyncRecordStatus.SYNCED, now)
+                                }
+                            }
+                        }
+                    }
+                }
+                is ConflictPayloadPair.ShoppingPair -> {
+                    when (action) {
+                        SyncConflictAction.USE_LOCAL -> {
+                            firestoreRepository.upsertShoppingItem(pair.local).also {
+                                if (it.isSuccess) repo.upsertShoppingItem(pair.local)
+                            }
+                        }
+                        SyncConflictAction.USE_CLOUD -> {
+                            repo.upsertShoppingItem(pair.cloud)
+                            Result.success(Unit)
+                        }
+                        SyncConflictAction.KEEP_BOTH -> {
+                            val dupCopy = pair.local.copy(id = "shop_lokal_${UUID.randomUUID().toString().take(8)}")
+                            firestoreRepository.upsertShoppingItem(dupCopy).also {
+                                if (it.isSuccess) {
+                                    repo.upsertShoppingItem(dupCopy)
+                                    repo.upsertShoppingItem(pair.cloud)
+                                    repo.markSyncStatus(SyncEntityType.SHOPPING_ITEM, dupCopy.id, currentUserId, SyncRecordStatus.SYNCED, now)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (cloudWriteResult.isSuccess) {
+                repo.markSyncStatus(conflict.entityType, conflict.entityId, currentUserId, SyncRecordStatus.SYNCED, now)
+                val backupNote = if (safetyBackupName != null) " (Cadangan lokal disimpan: $safetyBackupName)" else ""
+                controlState.update {
+                    it.copy(
+                        conflicts = it.conflicts - key,
+                        syncFailureReasons = it.syncFailureReasons - key,
+                        cloudStatusMessage = "Penyesuaian \"${conflict.title}\" selesai$backupNote.",
+                        cloudErrorMessage = null
+                    )
+                }
+            } else {
+                val safeReason = OfflineSyncHelper.sanitizeSyncFailureReason(cloudWriteResult.exceptionOrNull())
+                repo.markSyncStatus(conflict.entityType, conflict.entityId, currentUserId, SyncRecordStatus.FAILED)
+                controlState.update {
+                    it.copy(
+                        syncFailureReasons = it.syncFailureReasons + (key to safeReason),
+                        cloudErrorMessage = safeReason
+                    )
+                }
+            }
+        }
+    }
+
+    fun manualSyncNow() {
+        if (isOfflineMode) {
+            controlState.update {
+                it.copy(cloudStatusMessage = "Anda sedang dalam Mode Offline. Masuk atau daftar akun untuk menyinkronkan ke cloud.")
+            }
+            return
+        }
+        if (!controlState.value.isDeviceOnline) {
+            controlState.update {
+                it.copy(cloudErrorMessage = "Perangkat sedang offline. Sambungkan internet untuk menyinkronkan perubahan.")
+            }
+            return
+        }
+        viewModelScope.launch {
+            syncPendingChanges(showSuccessMessage = true)
+        }
+    }
+
+    fun retrySyncItem(entityKey: String) {
+        if (isOfflineMode) {
+            controlState.update {
+                it.copy(cloudStatusMessage = "Item tersimpan di perangkat. Masuk ke akun cloud untuk menyinkronkan.")
+            }
+            return
+        }
+        if (!controlState.value.isDeviceOnline) {
+            controlState.update {
+                it.copy(cloudErrorMessage = "Perangkat sedang offline. Coba lagi setelah tersambung ke internet.")
+            }
+            return
+        }
+        val repo = localRepository ?: return
+        viewModelScope.launch {
+            controlState.update { it.copy(isSyncingNow = true, cloudErrorMessage = null) }
+            val snapshot = readLocalSnapshot()
+            val meta = repo.getAllSyncMetadataOnce().firstOrNull {
+                it.entityKey == entityKey && it.ownerProfileId == currentUserId
+            }
+            if (meta == null) {
+                controlState.update { it.copy(isSyncingNow = false) }
+                return@launch
+            }
+            val now = System.currentTimeMillis()
+            val (ok, failReason) = processSingleSyncMetadata(meta, snapshot, repo, now)
+            controlState.update {
+                it.copy(
+                    isSyncingNow = false,
+                    hasCompletedInitialCloudCheck = if (ok) true else it.hasCompletedInitialCloudCheck,
+                    syncFailureReasons = if (ok) it.syncFailureReasons - entityKey else it.syncFailureReasons + (entityKey to (failReason ?: "Gagal disinkronkan.")),
+                    cloudStatusMessage = if (ok) "Item berhasil disinkronkan ke cloud." else null,
+                    cloudErrorMessage = if (ok) null else failReason
+                )
+            }
+        }
+    }
+
+    private suspend fun processSingleSyncMetadata(
+        meta: SyncMetadataEntity,
+        snapshot: LocalDataSnapshot,
+        repo: FinanceRepository,
+        now: Long
+    ): Pair<Boolean, String?> {
+        return when (meta.syncStatus) {
+            SyncRecordStatus.PENDING_SYNC,
+            SyncRecordStatus.FAILED -> {
+                val result = when (meta.entityType) {
+                    SyncEntityType.TRANSACTION -> snapshot.transactions.firstOrNull { it.id == meta.entityId }
+                        ?.let { firestoreRepository.upsertTransaction(it) } ?: Result.success(Unit)
+                    SyncEntityType.BUDGET -> snapshot.budgets.firstOrNull { it.id == meta.entityId }
+                        ?.let { firestoreRepository.upsertBudget(it) } ?: Result.success(Unit)
+                    SyncEntityType.DEBT -> snapshot.debts.firstOrNull { it.id == meta.entityId }
+                        ?.let { firestoreRepository.upsertDebt(it) } ?: Result.success(Unit)
+                    SyncEntityType.DEBT_PAYMENT -> snapshot.debtPayments.firstOrNull { it.id == meta.entityId }
+                        ?.let { firestoreRepository.upsertDebtPayment(it) } ?: Result.success(Unit)
+                    SyncEntityType.GOAL -> snapshot.goals.firstOrNull { it.id == meta.entityId }
+                        ?.let { firestoreRepository.upsertGoal(it) } ?: Result.success(Unit)
+                    SyncEntityType.GOAL_CONTRIBUTION -> snapshot.goalContributions.firstOrNull { it.id == meta.entityId }
+                        ?.let { firestoreRepository.upsertGoalContribution(it) } ?: Result.success(Unit)
+                    SyncEntityType.SHOPPING_ITEM -> snapshot.shoppingItems.firstOrNull { it.id == meta.entityId }
+                        ?.let { firestoreRepository.upsertShoppingItem(it) } ?: Result.success(Unit)
+                    else -> Result.success(Unit)
+                }
+                if (result.isSuccess) {
+                    repo.markSyncStatus(meta.entityType, meta.entityId, currentUserId, SyncRecordStatus.SYNCED, now)
+                    true to null
+                } else {
+                    repo.markSyncStatus(meta.entityType, meta.entityId, currentUserId, SyncRecordStatus.FAILED)
+                    false to OfflineSyncHelper.sanitizeSyncFailureReason(result.exceptionOrNull())
+                }
+            }
+            SYNC_STATUS_PENDING_DELETE -> {
+                val delRes = when (meta.entityType) {
+                    SyncEntityType.TRANSACTION -> firestoreRepository.deleteTransaction(meta.entityId).also {
+                        if (it.isSuccess) repo.deleteTransaction(meta.entityId)
+                    }
+                    SyncEntityType.BUDGET -> firestoreRepository.deleteBudget(meta.entityId).also {
+                        if (it.isSuccess) repo.deleteBudget(meta.entityId)
+                    }
+                    SyncEntityType.DEBT -> firestoreRepository.deleteDebt(meta.entityId).also {
+                        if (it.isSuccess) repo.deleteDebt(meta.entityId)
+                    }
+                    SyncEntityType.GOAL -> firestoreRepository.deleteGoal(meta.entityId).also {
+                        if (it.isSuccess) repo.deleteGoal(meta.entityId)
+                    }
+                    SyncEntityType.SHOPPING_ITEM -> firestoreRepository.deleteShoppingItem(meta.entityId).also {
+                        if (it.isSuccess) repo.deleteShoppingItem(meta.entityId)
+                    }
+                    else -> Result.success(Unit)
+                }
+                if (delRes.isSuccess) {
+                    repo.deleteSyncMetadataKey(meta.entityType, meta.entityId)
+                    true to null
+                } else {
+                    false to OfflineSyncHelper.sanitizeSyncFailureReason(delRes.exceptionOrNull())
+                }
+            }
+            else -> true to null
+        }
+    }
+
+    private suspend fun syncPendingChanges(showSuccessMessage: Boolean) {
+        if (isOfflineMode || !controlState.value.isDeviceOnline) return
+        val repo = localRepository ?: return
+        controlState.update { it.copy(isSyncingNow = true) }
+        val snapshot = readLocalSnapshot()
+        val syncList = repo.getAllSyncMetadataOnce().filter { it.ownerProfileId == currentUserId }
+        val now = System.currentTimeMillis()
+        var syncedItems = 0
+        var errorOccurred = false
+        val updatedReasons = controlState.value.syncFailureReasons.toMutableMap()
+
+        for (meta in syncList) {
+            if (meta.syncStatus == SyncRecordStatus.PENDING_SYNC ||
+                meta.syncStatus == SyncRecordStatus.FAILED ||
+                meta.syncStatus == SYNC_STATUS_PENDING_DELETE
+            ) {
+                val (ok, reason) = processSingleSyncMetadata(meta, snapshot, repo, now)
+                if (ok) {
+                    syncedItems++
+                    updatedReasons.remove(meta.entityKey)
+                } else {
+                    errorOccurred = true
+                    updatedReasons[meta.entityKey] = reason ?: "Gagal disinkronkan ke cloud."
+                }
+            }
+        }
+
+        controlState.update {
+            it.copy(
+                isSyncingNow = false,
+                hasCompletedInitialCloudCheck = true,
+                syncFailureReasons = updatedReasons,
+                cloudStatusMessage = when {
+                    showSuccessMessage && syncedItems > 0 && !errorOccurred -> "$syncedItems perubahan berhasil disinkronkan ke cloud."
+                    showSuccessMessage && syncedItems > 0 && errorOccurred -> "$syncedItems perubahan disinkronkan, sebagian lainnya gagal."
+                    showSuccessMessage && !errorOccurred -> "Semua data cloud sudah tersinkron."
+                    else -> it.cloudStatusMessage
+                },
+                cloudErrorMessage = if (errorOccurred) "Sebagian perubahan gagal disinkronkan. Ketuk indikator sinkronisasi untuk melihat detail & coba lagi." else it.cloudErrorMessage
+            )
+        }
+    }
+
+    fun updateProfileSettings(
+        displayName: String,
+        photoUri: String?,
+        currency: CurrencyOption
+    ) {
+        val cleanName = displayName.trim().ifBlank { "Pengguna Teman Budgetin" }.take(80)
+        appPreferences.setCurrencyOption(currency)
+        appPreferences.setAvatarPhotoUri(photoUri)
+        if (isOfflineMode) {
+            appPreferences.setLocalDisplayName(cleanName)
+        }
+        controlState.update {
+            it.copy(
+                currencyOption = currency,
+                localDisplayNameOverride = if (isOfflineMode) cleanName else it.localDisplayNameOverride,
+                localAvatarPhotoUri = photoUri
+            )
+        }
+        viewModelScope.launch {
+            localRepository?.upsertLocalProfile(
+                LocalAccountProfileEntity(
+                    profileId = effectiveProfileId,
+                    displayName = cleanName,
+                    username = uiState.value.userProfile.username,
+                    photoUri = photoUri,
+                    currencyCode = currency.code,
+                    notificationsEnabled = controlState.value.notificationsEnabled
+                )
+            )
+            if (!isOfflineMode) {
+                val fbUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+                if (fbUser != null) {
+                    EmailAndAccountAuthHelper.updateDisplayName(fbUser, cleanName)
+                }
+                firestoreRepository.updateUserProfilePreferences(
+                    displayName = cleanName,
+                    email = currentUserEmail,
+                    currencyCode = currency.code,
+                    notificationsEnabled = controlState.value.notificationsEnabled
+                )
+            }
+            controlState.update {
+                it.copy(cloudStatusMessage = "Profil berhasil diperbarui.", cloudErrorMessage = null)
+            }
+        }
+    }
+
+    fun setCurrencyOption(currency: CurrencyOption) {
+        updateProfileSettings(
+            displayName = uiState.value.userProfile.displayName,
+            photoUri = uiState.value.userProfile.photoUri,
+            currency = currency
+        )
+    }
+
+    fun setNotificationSettings(
+        notificationsEnabled: Boolean,
+        dueDebtReminder: Boolean,
+        recurringReminder: Boolean
+    ) {
+        appPreferences.setNotificationsEnabled(notificationsEnabled)
+        appPreferences.setDueDebtReminderEnabled(dueDebtReminder)
+        appPreferences.setRecurringReminderEnabled(recurringReminder)
+        controlState.update {
+            it.copy(
+                notificationsEnabled = notificationsEnabled,
+                dueDebtReminderEnabled = dueDebtReminder,
+                recurringReminderEnabled = recurringReminder
+            )
+        }
+        if (!isOfflineMode) {
+            viewModelScope.launch {
+                firestoreRepository.updateUserProfilePreferences(
+                    displayName = uiState.value.userProfile.displayName,
+                    email = currentUserEmail,
+                    currencyCode = controlState.value.currencyOption.code,
+                    notificationsEnabled = notificationsEnabled
+                )
+            }
+        }
+    }
+
+    fun buildBackupJson(): String {
+        val state = uiState.value
+        val snapshot = BackupSnapshotData(
+            schemaVersion = BackupSnapshotData.CURRENT_SCHEMA_VERSION,
+            exportedAtMillis = System.currentTimeMillis(),
+            displayName = state.userProfile.displayName,
+            currencyCode = state.userProfile.currency.code,
+            themePreference = state.themePreference,
+            notificationsEnabled = state.userProfile.notificationsEnabled,
+            categories = state.categories,
+            transactions = state.transactions.filterNot { it.isDemoData },
+            budgets = state.budgets.filterNot { it.isDemoData },
+            debts = state.debtSummaries.map { it.debt }.filterNot { it.isDemoData },
+            debtPayments = state.debtSummaries.flatMap { it.payments }.filterNot { it.isDemoData },
+            goals = state.goalSummaries.map { it.goal }.filterNot { it.isDemoData },
+            goalContributions = state.goalContributions.filterNot { it.isDemoData },
+            shoppingItems = state.shoppingItems.filterNot { it.isDemoData },
+            assets = state.assets.filterNot { it.isDemoData },
+            resetLogs = state.resetLogs.filterNot { it.isDemoLog }
+        )
+        return BackupManager.exportToJson(snapshot)
+    }
+
+    fun inspectBackupJson(rawJson: String): Result<BackupPayloadSummary> =
+        BackupManager.inspectBackup(rawJson)
+
+    fun restoreFromBackup(rawJson: String, mode: BackupRestoreMode) {
+        viewModelScope.launch {
+            val parsed = BackupManager.parseFromJson(rawJson)
+            parsed.onFailure { err ->
+                controlState.update {
+                    it.copy(cloudErrorMessage = err.localizedMessage ?: "Berkas cadangan tidak valid.")
+                }
+            }.onSuccess { snap ->
+                val repo = localRepository
+                if (mode == BackupRestoreMode.REPLACE) {
+                    val backupResult = createPreOverwriteSafetyBackup("restore_replace")
+                    if (backupResult.isFailure) {
+                        controlState.update {
+                            it.copy(
+                                cloudErrorMessage = "Cadangan keamanan otomatis gagal dibuat. Pemulihan mode Ganti Penuh dibatalkan agar data tidak hilang."
+                            )
+                        }
+                        return@launch
+                    }
+                    repo?.clearAllLocalDataIncludingAssetsAndLogs()
+                    if (!isOfflineMode && controlState.value.isDeviceOnline) {
+                        firestoreRepository.clearAllUserData()
+                    }
+                }
+
+                val existingTxs = if (mode == BackupRestoreMode.REPLACE) emptyList() else uiState.value.transactions
+                val (toInsertTxs, skippedTxs) = BackupManager.deduplicateTransactionsForMerge(existingTxs, snap.transactions)
+
+                snap.categories.forEach { repo?.upsertCategory(it) }
+                if (toInsertTxs.isNotEmpty()) {
+                    repo?.upsertTransactionsBatch(toInsertTxs)
+                    val txMetas = toInsertTxs
+                        .filter { it.nature != TransactionNature.STANDARD || it.linkedDebtId != null || it.linkedGoalId != null }
+                        .map { TransactionMetadataEntity(it.id, it.nature.name, it.linkedDebtId, it.linkedGoalId) }
+                    repo?.upsertTransactionMetadataBatch(txMetas)
+                }
+
+                val existingBudgetIds = if (mode == BackupRestoreMode.REPLACE) emptySet() else uiState.value.budgets.map { it.id }.toSet()
+                val budgetsToInsert = snap.budgets.filter { it.id !in existingBudgetIds }
+                budgetsToInsert.forEach { repo?.upsertBudget(it) }
+
+                val existingDebtIds = if (mode == BackupRestoreMode.REPLACE) emptySet() else uiState.value.debtSummaries.map { it.debt.id }.toSet()
+                val debtsToInsert = snap.debts.filter { it.id !in existingDebtIds }
+                debtsToInsert.forEach { repo?.upsertDebt(it) }
+
+                val existingPayIds = if (mode == BackupRestoreMode.REPLACE) emptySet() else uiState.value.debtSummaries.flatMap { it.payments }.map { it.id }.toSet()
+                val paysToInsert = snap.debtPayments.filter { it.id !in existingPayIds }
+                paysToInsert.forEach { repo?.upsertDebtPayment(it) }
+
+                val existingGoalIds = if (mode == BackupRestoreMode.REPLACE) emptySet() else uiState.value.goalSummaries.map { it.goal.id }.toSet()
+                val goalsToInsert = snap.goals.filter { it.id !in existingGoalIds }
+                goalsToInsert.forEach { repo?.upsertGoal(it) }
+
+                val existingContribIds = if (mode == BackupRestoreMode.REPLACE) emptySet() else uiState.value.goalContributions.map { it.id }.toSet()
+                val contribsToInsert = snap.goalContributions.filter { it.id !in existingContribIds }
+                contribsToInsert.forEach { repo?.upsertGoalContribution(it) }
+
+                val existingShopIds = if (mode == BackupRestoreMode.REPLACE) emptySet() else uiState.value.shoppingItems.map { it.id }.toSet()
+                val shopToInsert = snap.shoppingItems.filter { it.id !in existingShopIds }
+                shopToInsert.forEach { repo?.upsertShoppingItem(it) }
+
+                val existingAssetIds = if (mode == BackupRestoreMode.REPLACE) emptySet() else uiState.value.assets.map { it.id }.toSet()
+                snap.assets.filter { it.id !in existingAssetIds }.forEach { repo?.upsertAsset(it) }
+
+                snap.resetLogs.forEach { repo?.insertResetLog(it) }
+
+                val now = System.currentTimeMillis()
+                val targetOwner = effectiveProfileId
+                val initialStatus = if (isOfflineMode) SyncRecordStatus.LOCAL_ONLY else SyncRecordStatus.PENDING_SYNC
+                val syncEntries = buildList {
+                    toInsertTxs.forEach { add(SyncMetadataEntity(SyncMetadataEntity.key(SyncEntityType.TRANSACTION, it.id), SyncEntityType.TRANSACTION, it.id, targetOwner, initialStatus, now)) }
+                    budgetsToInsert.forEach { add(SyncMetadataEntity(SyncMetadataEntity.key(SyncEntityType.BUDGET, it.id), SyncEntityType.BUDGET, it.id, targetOwner, initialStatus, now)) }
+                    debtsToInsert.forEach { add(SyncMetadataEntity(SyncMetadataEntity.key(SyncEntityType.DEBT, it.id), SyncEntityType.DEBT, it.id, targetOwner, initialStatus, now)) }
+                    paysToInsert.forEach { add(SyncMetadataEntity(SyncMetadataEntity.key(SyncEntityType.DEBT_PAYMENT, it.id), SyncEntityType.DEBT_PAYMENT, it.id, targetOwner, initialStatus, now)) }
+                    goalsToInsert.forEach { add(SyncMetadataEntity(SyncMetadataEntity.key(SyncEntityType.GOAL, it.id), SyncEntityType.GOAL, it.id, targetOwner, initialStatus, now)) }
+                    contribsToInsert.forEach { add(SyncMetadataEntity(SyncMetadataEntity.key(SyncEntityType.GOAL_CONTRIBUTION, it.id), SyncEntityType.GOAL_CONTRIBUTION, it.id, targetOwner, initialStatus, now)) }
+                    shopToInsert.forEach { add(SyncMetadataEntity(SyncMetadataEntity.key(SyncEntityType.SHOPPING_ITEM, it.id), SyncEntityType.SHOPPING_ITEM, it.id, targetOwner, initialStatus, now)) }
+                }
+                repo?.upsertSyncMetadataBatch(syncEntries)
+
+                val restoredCurrency = CurrencyOption.entries.firstOrNull { it.code == snap.currencyCode } ?: CurrencyOption.IDR
+                setThemePreference(snap.themePreference)
+                setCurrencyOption(restoredCurrency)
+                appPreferences.setNotificationsEnabled(snap.notificationsEnabled)
+
+                if (!isOfflineMode && controlState.value.isDeviceOnline) {
+                    syncPendingChanges(showSuccessMessage = false)
+                }
+
+                val modeLabel = if (mode == BackupRestoreMode.REPLACE) "Diganti penuh" else "Digabungkan tanpa duplikasi"
+                controlState.update {
+                    it.copy(
+                        cloudStatusMessage = "Cadangan dipulihkan ($modeLabel): ${toInsertTxs.size} transaksi baru, $skippedTxs duplikat dilewati.",
+                        cloudErrorMessage = null
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun deleteAccountAndDataSuspend(
+        deleteCloudData: Boolean,
+        deleteLocalOfflineData: Boolean
+    ): Result<Unit> {
+        return try {
+            if (deleteCloudData && !isOfflineMode) {
+                firestoreRepository.deleteAccountDocumentAndSubcollections().getOrThrow()
+            }
+            if (deleteLocalOfflineData) {
+                localRepository?.clearAllLocalDataIncludingAssetsAndLogs()
+                localRepository?.deleteLocalProfile("local")
+                localRepository?.deleteLocalProfile(currentUserId)
+                appPreferences.clearLocalProfileSettingsOnly()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun createInitialDemoBundle(today: Long): FinanceDataBundle {
+        return FinanceDataBundle(
+            transactions = SampleFinanceData.createDemoTransactions(today),
+            budgets = SampleFinanceData.demoBudgets,
+            debts = SampleFinanceData.createDemoDebts(today),
+            debtPayments = SampleFinanceData.createDemoDebtPayments(today),
+            goals = SampleFinanceData.createDemoGoals(today),
+            goalContributions = SampleFinanceData.createDemoGoalContributions(today),
+            shoppingItems = SampleFinanceData.createDemoShoppingItems(today),
+            categories = SampleFinanceData.defaultCategories,
+            assets = SampleFinanceData.createDemoAssets(today),
+            resetLogs = emptyList()
+        )
+    }
+
+    class Factory(
+        private val firestoreRepository: FirestoreFinanceRepository,
+        private val appPreferences: AppPreferences,
+        private val currentUserId: String,
+        private val currentUserDisplayName: String,
+        private val currentUserEmail: String?,
+        private val localRepository: FinanceRepository? = null,
+        private val isOfflineMode: Boolean = false,
+        private val initialOnlineState: Boolean = true,
+        private val saveSafetyBackup: ((rawJson: String, prefix: String) -> Result<String>)? = null
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return MainViewModel(
+                firestoreRepository = firestoreRepository,
+                appPreferences = appPreferences,
+                currentUserId = currentUserId,
+                currentUserDisplayName = currentUserDisplayName,
+                currentUserEmail = currentUserEmail,
+                localRepository = localRepository,
+                isOfflineMode = isOfflineMode,
+                initialOnlineState = initialOnlineState,
+                saveSafetyBackup = saveSafetyBackup
+            ) as T
+        }
+    }
+}
