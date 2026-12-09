@@ -34,18 +34,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.CloudQueue
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.CloudQueue
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -90,6 +90,7 @@ import com.example.ui.components.ScreenLoadingIndicator
 import com.example.ui.components.SoftNeumorphicCard
 import com.example.ui.components.SoftNeumorphicInset
 import com.example.ui.theme.LocalFinanceColors
+import com.example.ui.theme.TabularAmountMedium
 import com.example.viewmodel.MainUiState
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -290,7 +291,7 @@ fun LaporanScreen(
                             .size(48.dp)
                             .testTag("btn_back_laporan")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Kembali")
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         FlowRow(
@@ -378,7 +379,7 @@ fun LaporanScreen(
                             ) {
                                 if (filter == TimeFilter.CUSTOM) {
                                     Icon(
-                                        imageVector = Icons.Filled.DateRange,
+                                        imageVector = Icons.Outlined.DateRange,
                                         contentDescription = null,
                                         tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(15.dp)
@@ -465,7 +466,7 @@ fun LaporanScreen(
                                 Text("Arus Kas Bersih Periode Ini", style = MaterialTheme.typography.bodyMedium)
                                 Text(
                                     text = RupiahFormatter.format(report.netCashFlow, includeSign = true),
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = TabularAmountMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = if (report.netCashFlow >= 0L) finColors.income else finColors.expense
                                 )
@@ -538,7 +539,7 @@ fun LaporanScreen(
                                     .height(48.dp)
                                     .testTag("btn_export_csv")
                             ) {
-                                Icon(Icons.Filled.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.Description, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Text("Simpan CSV", modifier = Modifier.padding(start = 6.dp))
                             }
                             OutlinedButton(
@@ -560,7 +561,7 @@ fun LaporanScreen(
                                     .height(48.dp)
                                     .testTag("btn_share_csv")
                             ) {
-                                Icon(Icons.Filled.Share, contentDescription = "Bagikan CSV", modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.Share, contentDescription = "Bagikan CSV", modifier = Modifier.size(18.dp))
                             }
                         }
 
@@ -582,7 +583,7 @@ fun LaporanScreen(
                                     .height(48.dp)
                                     .testTag("btn_export_pdf")
                             ) {
-                                Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Text("Simpan PDF", modifier = Modifier.padding(start = 6.dp))
                             }
                             OutlinedButton(
@@ -603,7 +604,7 @@ fun LaporanScreen(
                                     .height(48.dp)
                                     .testTag("btn_share_pdf")
                             ) {
-                                Icon(Icons.Filled.Share, contentDescription = "Bagikan PDF", modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.Share, contentDescription = "Bagikan PDF", modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -629,7 +630,7 @@ fun LaporanScreen(
                                     .background(finColors.incomeContainer),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Filled.TableChart, contentDescription = null, tint = finColors.income)
+                                Icon(Icons.Outlined.TableChart, contentDescription = null, tint = finColors.income)
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -659,7 +660,7 @@ fun LaporanScreen(
                                     .height(48.dp)
                                     .testTag("btn_export_excel")
                             ) {
-                                Icon(Icons.Filled.GridOn, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.GridOn, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Text("Simpan Excel (.xlsx)", modifier = Modifier.padding(start = 6.dp))
                             }
                             OutlinedButton(
@@ -680,7 +681,7 @@ fun LaporanScreen(
                                     .height(48.dp)
                                     .testTag("btn_share_excel")
                             ) {
-                                Icon(Icons.Filled.Share, contentDescription = "Bagikan Excel", modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.Share, contentDescription = "Bagikan Excel", modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -716,7 +717,7 @@ fun LaporanScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = if (uiState.isGoogleSheetsConnected) Icons.Filled.CloudQueue else Icons.Filled.CloudOff,
+                                        imageVector = if (uiState.isGoogleSheetsConnected) Icons.Outlined.CloudQueue else Icons.Outlined.CloudOff,
                                         contentDescription = null,
                                         tint = if (uiState.isGoogleSheetsConnected) finColors.income else finColors.info
                                     )
@@ -786,7 +787,7 @@ fun LaporanScreen(
                                     )
                                     Text("Memproses izin...", modifier = Modifier.padding(start = 8.dp))
                                 } else {
-                                    Icon(Icons.Filled.Link, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Text(
                                         text = if (uiState.isDeviceOnline) "Hubungkan & Izinkan Google Sheets" else "Menunggu Koneksi Internet",
                                         modifier = Modifier.padding(start = 8.dp)
@@ -815,7 +816,7 @@ fun LaporanScreen(
                                         )
                                         Text("Mengunggah...", modifier = Modifier.padding(start = 8.dp))
                                     } else {
-                                        Icon(Icons.Filled.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Outlined.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Text(
                                             text = if (uiState.isDeviceOnline) "Ekspor ke Sheets" else "Perlu Internet",
                                             modifier = Modifier.padding(start = 6.dp)
@@ -830,7 +831,7 @@ fun LaporanScreen(
                                         .heightIn(min = 48.dp)
                                         .testTag("btn_disconnect_google_sheets")
                                 ) {
-                                    Icon(Icons.Filled.LinkOff, contentDescription = "Putuskan Google Sheets", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.LinkOff, contentDescription = "Putuskan Google Sheets", modifier = Modifier.size(18.dp))
                                 }
                             }
 
@@ -859,7 +860,7 @@ fun LaporanScreen(
                                             modifier = Modifier.heightIn(min = 48.dp)
                                         ) {
                                             Text("Buka")
-                                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp).padding(start = 4.dp))
+                                            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp).padding(start = 4.dp))
                                         }
                                     }
                                 }

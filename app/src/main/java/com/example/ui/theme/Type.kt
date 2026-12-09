@@ -8,6 +8,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
+// Editorial retro-vintage serif — used ONLY for section & screen titles
+val FrauncesFamily = FontFamily(
+    Font(R.font.fraunces, FontWeight.Normal),
+    Font(R.font.fraunces, FontWeight.Medium),
+    Font(R.font.fraunces, FontWeight.SemiBold),
+    Font(R.font.fraunces, FontWeight.Bold)
+)
+
+// Clean humanist sans-serif — used for body copy, forms, navigation, captions, and ALL numbers
 val PlusJakartaSansFamily = FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Normal),
     Font(R.font.plus_jakarta_sans, FontWeight.Medium),
@@ -15,28 +24,69 @@ val PlusJakartaSansFamily = FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Bold)
 )
 
+// Dedicated tabular sans-serif styles for monetary balances and report totals
+val TabularAmountDisplay = TextStyle(
+    fontFamily = PlusJakartaSansFamily,
+    fontWeight = FontWeight.Bold,
+    fontSize = 28.sp,
+    lineHeight = 34.sp,
+    letterSpacing = (-0.4).sp,
+    fontFeatureSettings = "tnum"
+)
+
+val TabularAmountLarge = TextStyle(
+    fontFamily = PlusJakartaSansFamily,
+    fontWeight = FontWeight.Bold,
+    fontSize = 23.sp,
+    lineHeight = 30.sp,
+    letterSpacing = (-0.25).sp,
+    fontFeatureSettings = "tnum"
+)
+
+val TabularAmountMedium = TextStyle(
+    fontFamily = PlusJakartaSansFamily,
+    fontWeight = FontWeight.Bold,
+    fontSize = 18.sp,
+    lineHeight = 24.sp,
+    letterSpacing = (-0.15).sp,
+    fontFeatureSettings = "tnum"
+)
+
+val TabularAmountSmall = TextStyle(
+    fontFamily = PlusJakartaSansFamily,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 15.sp,
+    lineHeight = 20.sp,
+    fontFeatureSettings = "tnum"
+)
+
 val AppTypography = Typography(
+    displaySmall = TextStyle(
+        fontFamily = FrauncesFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.3).sp
+    ),
     headlineMedium = TextStyle(
-        fontFamily = PlusJakartaSansFamily,
-        fontWeight = FontWeight.Bold,
+        fontFamily = FrauncesFamily,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 24.sp,
-        lineHeight = 32.sp,
-        letterSpacing = (-0.25).sp,
-        fontFeatureSettings = "tnum"
+        lineHeight = 31.sp,
+        letterSpacing = (-0.2).sp
     ),
     headlineSmall = TextStyle(
-        fontFamily = PlusJakartaSansFamily,
-        fontWeight = FontWeight.Bold,
+        fontFamily = FrauncesFamily,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
-        lineHeight = 28.sp,
-        fontFeatureSettings = "tnum"
+        lineHeight = 27.sp,
+        letterSpacing = (-0.1).sp
     ),
     titleLarge = TextStyle(
-        fontFamily = PlusJakartaSansFamily,
-        fontWeight = FontWeight.Bold,
+        fontFamily = FrauncesFamily,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
-        lineHeight = 24.sp,
-        fontFeatureSettings = "tnum"
+        lineHeight = 24.sp
     ),
     titleMedium = TextStyle(
         fontFamily = PlusJakartaSansFamily,

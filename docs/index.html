@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Teman Budgetin — Buku Kas Keuangan Pribadi &amp; Keluarga (Android)</title>
+  <meta name="description" content="Informasi resmi aplikasi Android Teman Budgetin: pencatatan transaksi, anggaran, utang/piutang, tujuan dana, laporan CSV/PDF/Excel, dan ruang keluarga selektif.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-paper: #F6EFE2;
+      --bg-card: #FBF7EE;
+      --bg-well: #ECE3D1;
+      --ink-primary: #221D18;
+      --ink-secondary: #5C5347;
+      --border-hairline: #D5C8B3;
+      --forest-green: #1D4D3E;
+      --forest-green-soft: #DFEAE4;
+      --ink-blue: #1E3A5F;
+      --ink-blue-soft: #E0E7EF;
+      --terracotta: #B24432;
+      --terracotta-soft: #F3DFDA;
+      --mustard: #A96F14;
+      --mustard-soft: #F5E8CE;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+      * {
+        transition: none !important;
+        animation: none !important;
+      }
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-paper);
+      color: var(--ink-primary);
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3, .editorial-title {
+      font-family: "Fraunces", Georgia, "Times New Roman", serif;
+      color: var(--ink-primary);
+      margin-top: 0;
+      letter-spacing: -0.015em;
+      line-height: 1.25;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* Header Bar */
+    .topbar {
+      background-color: var(--bg-card);
+      border-bottom: 1px solid var(--border-hairline);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .topbar-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px;
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink-primary);
+    }
+
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background-color: var(--forest-green);
+      color: #FBF7EE;
+      display: grid;
+      place-items: center;
+      font-family: "Fraunces", Georgia, serif;
+      font-weight: 700;
+      font-size: 1.1rem;
+      border: 1px solid #14372C;
+    }
+
+    .brand-name {
+      font-family: "Fraunces", Georgia, serif;
+      font-size: 1.2rem;
+      font-weight: 700;
+    }
+
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .nav-links a {
+      color: var(--ink-secondary);
+      text-decoration: none;
+      padding: 6px 4px;
+    }
+
+    .nav-links a:hover,
+    .nav-links a:focus-visible {
+      color: var(--forest-green);
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 44px 0 28px;
+    }
+
+    .hero-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+      padding: 32px;
+      box-shadow: 0 4px 18px rgba(34, 29, 24, 0.04);
+    }
+
+    .stamp-badge {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--forest-green);
+      background-color: var(--forest-green-soft);
+      border: 1px solid rgba(29, 77, 62, 0.25);
+      border-radius: 999px;
+      padding: 5px 12px;
+      margin-bottom: 14px;
+    }
+
+    .hero h1 {
+      font-size: clamp(1.85rem, 3.6vw, 2.55rem);
+      margin-bottom: 14px;
+    }
+
+    .hero-lead {
+      font-size: 1.05rem;
+      color: var(--ink-secondary);
+      max-width: 68ch;
+      margin: 0 0 22px;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+      padding: 10px 20px;
+      border-radius: var(--radius-md);
+      font-weight: 600;
+      font-size: 0.94rem;
+      text-decoration: none;
+      border: 1px solid transparent;
+    }
+
+    .btn-primary {
+      background-color: var(--forest-green);
+      color: #FBF7EE;
+    }
+
+    .btn-primary:hover,
+    .btn-primary:focus-visible {
+      background-color: #163C30;
+    }
+
+    .btn-secondary {
+      background-color: var(--bg-well);
+      color: var(--ink-primary);
+      border-color: var(--border-hairline);
+    }
+
+    .btn-secondary:hover,
+    .btn-secondary:focus-visible {
+      background-color: #E3D7C2;
+    }
+
+    /* Sections */
+    section {
+      padding: 24px 0;
+    }
+
+    .section-header {
+      margin-bottom: 18px;
+      border-bottom: 1px solid var(--border-hairline);
+      padding-bottom: 10px;
+    }
+
+    .section-header h2 {
+      font-size: 1.55rem;
+      margin-bottom: 4px;
+    }
+
+    .section-header p {
+      margin: 0;
+      color: var(--ink-secondary);
+      font-size: 0.95rem;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+
+    .ledger-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+    }
+
+    .ledger-card h3 {
+      font-size: 1.15rem;
+      margin-bottom: 8px;
+    }
+
+    .ledger-card p,
+    .ledger-card li {
+      color: var(--ink-secondary);
+      font-size: 0.94rem;
+    }
+
+    .ledger-card ul {
+      margin: 8px 0 0;
+      padding-left: 18px;
+    }
+
+    .ledger-card li + li {
+      margin-top: 6px;
+    }
+
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .tag {
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 8px;
+    }
+
+    .tag-green {
+      background-color: var(--forest-green-soft);
+      color: var(--forest-green);
+    }
+
+    .tag-blue {
+      background-color: var(--ink-blue-soft);
+      color: var(--ink-blue);
+    }
+
+    .tag-terracotta {
+      background-color: var(--terracotta-soft);
+      color: var(--terracotta);
+    }
+
+    .tag-mustard {
+      background-color: var(--mustard-soft);
+      color: var(--mustard);
+    }
+
+    .callout-well {
+      background-color: var(--bg-well);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      padding: 16px 18px;
+      font-size: 0.92rem;
+      color: var(--ink-primary);
+    }
+
+    .steps-list {
+      margin: 12px 0 0;
+      padding-left: 20px;
+    }
+
+    .steps-list li + li {
+      margin-top: 8px;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      background-color: var(--bg-well);
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      padding: 2px 6px;
+      color: var(--ink-primary);
+    }
+
+    footer {
+      margin-top: 30px;
+      padding: 26px 0 40px;
+      border-top: 1px solid var(--border-hairline);
+      color: var(--ink-secondary);
+      font-size: 0.88rem;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    @media (max-width: 600px) {
+      .hero-card {
+        padding: 22px 18px;
+      }
+      .ledger-card {
+        padding: 18px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#beranda">
+        <span class="brand-mark" aria-hidden="true">TB</span>
+        <span class="brand-name">Teman Budgetin</span>
+      </a>
+      <nav class="nav-links" aria-label="Navigasi Utama">
+        <a href="#fitur">Fitur</a>
+        <a href="#privasi">Privasi &amp; Offline</a>
+        <a href="#mencoba">Cara Mencoba</a>
+        <a href="#status">Status</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="beranda" class="hero">
+      <div class="hero-card">
+        <span class="stamp-badge">Aplikasi Android Native • Kotlin &amp; Jetpack Compose</span>
+        <h1>Buku Kas Modern untuk Pencatatan Keuangan Pribadi &amp; Keluarga</h1>
+        <p class="hero-lead">
+          Teman Budgetin membantu mencatat pemasukan, pengeluaran, anggaran, utang/piutang, tujuan dana, daftar belanja, hingga laporan ekspor secara rapi di perangkat Android Anda—dapat digunakan sepenuhnya secara offline maupun dengan sinkronisasi cloud opsional.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#mencoba">Cara Build &amp; Mencoba APK</a>
+          <a class="btn btn-secondary" href="#privasi">Arsitektur Privasi &amp; Data</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="fitur">
+      <div class="section-header">
+        <h2>Fitur Utama Terverifikasi</h2>
+        <p>Seluruh fitur berjalan langsung pada aplikasi Android native Teman Budgetin.</p>
+      </div>
+      <div class="grid-2">
+        <article class="ledger-card">
+          <div class="tag-row">
+            <span class="tag tag-green">Buku Kas &amp; Pencarian</span>
+          </div>
+          <h3>Transaksi, Kategori, &amp; Reset Terkontrol</h3>
+          <ul>
+            <li>Catat pemasukan dan pengeluaran dengan pencarian catatan, filter jenis, dan filter rentang tanggal.</li>
+            <li>Kelola kategori kustom (buat, ubah, arsipkan), termasuk pemisahan kategori penerimaan pinjaman dari pendapatan rutin.</li>
+            <li>Transaksi berulang meminta persetujuan pengguna saat jatuh tempo dan reset periode dilengkapi fitur pembatalan (<em>undo</em>).</li>
+          </ul>
+        </article>
+
+        <article class="ledger-card">
+          <div class="tag-row">
+            <span class="tag tag-blue">Evaluasi &amp; Anggaran</span>
+          </div>
+          <h3>Anggaran, Grafik, &amp; Analisis Aturan</h3>
+          <ul>
+            <li>Atur batas anggaran per kategori beserta indikator progres pemakaian.</li>
+            <li>Visualisasi grafik donat pengeluaran dan tren garis pemasukan vs pengeluaran.</li>
+            <li>Analisis berbasis aturan dengan label jelas (<strong>Tercatat</strong>, <strong>Estimasi</strong>, dan <strong>Saran</strong>) serta tautan ke transaksi sumber.</li>
+          </ul>
+        </article>
+
+        <article class="ledger-card">
+          <div class="tag-row">
+            <span class="tag tag-terracotta">Komitmen &amp; Tujuan</span>
+          </div>
+          <h3>Utang/Piutang, Target Dana, Belanja, &amp; Aset</h3>
+          <ul>
+            <li>Catat utang dan piutang dengan tingkat prioritas pilihan sendiri, riwayat cicilan, pengurutan nominal, dan saran urutan pembayaran terpisah.</li>
+            <li>Kelola target dana, daftar belanja yang dapat dikonversi menjadi transaksi, serta catatan aset keluarga lokal.</li>
+          </ul>
+        </article>
+
+        <article class="ledger-card">
+          <div class="tag-row">
+            <span class="tag tag-mustard">Laporan &amp; Berbagi</span>
+          </div>
+          <h3>Ekspor Laporan &amp; Ruang Keluarga Selektif</h3>
+          <ul>
+            <li>Laporan mingguan, bulanan, tahunan, dan rentang khusus dengan ekspor dasar <strong>CSV</strong> dan <strong>PDF</strong> untuk semua pengguna.</li>
+            <li>Ekspor terpisah <strong>Excel (.xlsx)</strong> serta integrasi <strong>Google Sheets</strong> opt-in setelah pengguna menyetujui izin akun Google.</li>
+            <li>Ruang Keluarga berbasis undangan email terverifikasi yang wajib diterima sebelum akses diberikan.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section id="privasi">
+      <div class="section-header">
+        <h2>Prinsip Privasi, Penyimpanan Offline, &amp; Cadangan</h2>
+        <p>Dirancang agar pengguna memegang kendali penuh atas catatan keuangannya.</p>
+      </div>
+      <div class="grid-2">
+        <article class="ledger-card">
+          <h3>Offline-First dengan Room (SQLite)</h3>
+          <p>
+            Aplikasi dapat langsung digunakan melalui <strong>Profil Offline Lokal</strong> tanpa membuat akun. Seluruh catatan disimpan lokal di database Room/SQLite perangkat dan tidak dikirim ke server selama mode offline aktif.
+          </p>
+        </article>
+        <article class="ledger-card">
+          <h3>Isolasi Cloud &amp; Tanpa Berbagi Otomatis</h3>
+          <p>
+            Saat sinkronisasi cloud diaktifkan dengan akun Google atau Tautan Email, akses Firestore dibatasi secara ketat per UID pemilik melalui <code>firestore.rules</code>. Utang, aset, dan transaksi pribadi tidak pernah dibagikan secara otomatis.
+          </p>
+        </article>
+        <article class="ledger-card">
+          <h3>Cadangan &amp; Pemulihan JSON</h3>
+          <p>
+            Pengguna dapat mengekspor cadangan data pribadi ke berkas JSON (tanpa kredensial atau kata sandi) dan memulihkannya dengan mode <em>Gabungkan</em> atau <em>Ganti Semua</em>.
+          </p>
+        </article>
+        <article class="ledger-card">
+          <h3>Tanpa Penyimpanan Password Lokal</h3>
+          <p>
+            Teman Budgetin tidak menyimpan password atau hash password di SQLite/Room, Cloud Firestore, maupun <code>SharedPreferences</code>.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section id="mencoba">
+      <div class="section-header">
+        <h2>Cara Mencoba Aplikasi Android</h2>
+        <p>Halaman ini bersifat informasional. Aplikasi berjalan di perangkat Android (bukan melalui browser).</p>
+      </div>
+      <div class="ledger-card">
+        <div class="callout-well">
+          <strong>Penting:</strong> Mengunduh kode sumber mentah dari GitHub tidak langsung memasang aplikasi di ponsel. Anda perlu membangun APK melalui Android Studio / Gradle atau menggunakan APK rilis apabila tersedia di repositori.
+        </div>
+        <ol class="steps-list">
+          <li>Siapkan <strong>Android Studio</strong> (atau Android SDK Platform 36 dengan JDK 11+).</li>
+          <li>Clone repositori kode sumber proyek Android ini.</li>
+          <li>Untuk build lokal dengan fitur cloud opsional, tempatkan berkas konfigurasi proyek Firebase Anda pada <code>app/google-services.json</code>.</li>
+          <li>Jalankan perintah <code>./gradlew assembleDebug</code> untuk menghasilkan berkas APK di <code>app/build/outputs/apk/debug/app-debug.apk</code>, lalu pasang ke perangkat Android atau jalankan langsung lewat Android Studio.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="status">
+      <div class="section-header">
+        <h2>Status Pengembangan &amp; Lisensi</h2>
+        <p>Ringkasan transparan mengenai status fitur saat ini.</p>
+      </div>
+      <div class="grid-2">
+        <article class="ledger-card">
+          <h3>Status Autentikasi &amp; Fitur</h3>
+          <ul>
+            <li><strong>Tersedia:</strong> Profil Offline Lokal, Lanjutkan dengan Google, Masuk lewat Tautan Email, sinkronisasi Firestore per UID, Ruang Keluarga selektif, serta ekspor CSV, PDF, Excel, dan Google Sheets opt-in.</li>
+            <li><strong>Belum Aktif:</strong> Login dan pendaftaran menggunakan <em>Username + Password</em> menampilkan UI dan validasi formulir, namun belum aktif karena backend penerbit <em>Firebase Custom Token</em> belum di-deploy.</li>
+          </ul>
+        </article>
+        <article class="ledger-card">
+          <h3>Informasi Lisensi</h3>
+          <p>
+            Repositori ini <strong>belum menyertakan berkas <code>LICENSE</code></strong>. Ketentuan penggunaan, modifikasi, dan distribusi kode mengikuti kebijakan pemilik repositori hingga berkas lisensi resmi ditambahkan.
+          </p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <span><strong>Teman Budgetin</strong> — Proyek Android Native (Kotlin &amp; Jetpack Compose).</span>
+      <span>Halaman informasi statis untuk GitHub Pages • Tidak mengumpulkan data pengunjung.</span>
+    </div>
+  </footer>
+</body>
+</html>

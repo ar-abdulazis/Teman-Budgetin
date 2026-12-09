@@ -1,6 +1,12 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,15 +31,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -85,6 +91,7 @@ import com.example.ui.components.DataSourceModePill
 import com.example.ui.components.SoftNeumorphicCard
 import com.example.ui.components.SoftNeumorphicInset
 import com.example.ui.theme.LocalFinanceColors
+import com.example.ui.theme.rememberPrefersReducedMotion
 
 private enum class LoanLinkOption {
     CREATE_NEW,
@@ -125,6 +132,7 @@ fun AddTransactionScreen(
     modifier: Modifier = Modifier
 ) {
     val finColors = LocalFinanceColors.current
+    val prefersReducedMotion = rememberPrefersReducedMotion()
     val isEditMode = existingTransaction != null
     val todayEpochDay = remember { DateUtils.todayEpochDay() }
 
@@ -303,7 +311,7 @@ fun AddTransactionScreen(
                         onClick = onBack,
                         modifier = Modifier.size(48.dp).testTag("btn_back_add_tx")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -360,15 +368,15 @@ fun AddTransactionScreen(
                                         horizontalArrangement = Arrangement.Center
                                     ) {
                                         Icon(
-                                            imageVector = if (type == TransactionType.INCOME) Icons.Filled.ArrowDownward else Icons.Filled.ArrowUpward,
+                                            imageVector = if (type == TransactionType.INCOME) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward,
                                             contentDescription = null,
-                                            tint = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Text(
                                             text = type.label,
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.padding(start = 6.dp)
                                         )
                                     }
@@ -462,7 +470,11 @@ fun AddTransactionScreen(
                 }
 
                 // 3b. Loan Receipt Special Panel (distinguished from regular income + debt linking)
-                AnimatedVisibility(visible = isLoanReceiptSelected) {
+                AnimatedVisibility(
+                    visible = isLoanReceiptSelected,
+                    enter = if (prefersReducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+                    exit = if (prefersReducedMotion) ExitTransition.None else fadeOut() + shrinkVertically()
+                ) {
                     SoftNeumorphicCard(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -473,7 +485,7 @@ fun AddTransactionScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Filled.Info, contentDescription = null, tint = finColors.warning)
+                                Icon(Icons.Outlined.Info, contentDescription = null, tint = finColors.warning)
                                 Text(
                                     text = "Penerimaan Pinjaman (Bukan Pendapatan Biasa)",
                                     style = MaterialTheme.typography.titleSmall,
@@ -543,7 +555,7 @@ fun AddTransactionScreen(
                                         onClick = { showLoanDuePicker = true },
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                     ) {
-                                        Icon(Icons.Filled.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Outlined.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Text("Jatuh tempo: ${DateUtils.formatShortDate(loanDueEpochDay)}", modifier = Modifier.padding(start = 8.dp))
                                     }
                                 }
@@ -585,7 +597,7 @@ fun AddTransactionScreen(
                                                 Text(debt.partyName, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                                                 Text("Pokok ${RupiahFormatter.format(debt.initialPrincipalRupiah)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
-                                            if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                            if (selected) Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                         }
                                     }
                                 }
@@ -619,7 +631,7 @@ fun AddTransactionScreen(
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Icon(
-                                            imageVector = Icons.Filled.AccountBalanceWallet,
+                                            imageVector = Icons.Outlined.AccountBalanceWallet,
                                             contentDescription = null,
                                             tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(20.dp)
@@ -630,7 +642,7 @@ fun AddTransactionScreen(
                                         }
                                     }
                                     if (isSelected) {
-                                        Icon(Icons.Filled.Check, contentDescription = "Dipilih", tint = MaterialTheme.colorScheme.primary)
+                                        Icon(Icons.Outlined.Check, contentDescription = "Dipilih", tint = MaterialTheme.colorScheme.primary)
                                     }
                                 }
                             }
@@ -663,7 +675,7 @@ fun AddTransactionScreen(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Icon(
-                                        imageVector = Icons.Filled.CalendarToday,
+                                        imageVector = Icons.Outlined.CalendarToday,
                                         contentDescription = null,
                                         tint = if (dateError != null) finColors.expense else MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp)
@@ -710,7 +722,7 @@ fun AddTransactionScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Filled.Repeat, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Outlined.Repeat, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Column {
                                     Text("Transaksi Berulang (Opsional)", style = MaterialTheme.typography.titleSmall)
                                     Text(
@@ -723,7 +735,11 @@ fun AddTransactionScreen(
                             Switch(checked = isRecurring, onCheckedChange = { isRecurring = it }, modifier = Modifier.testTag("switch_recurring_tx"))
                         }
 
-                        AnimatedVisibility(visible = isRecurring) {
+                        AnimatedVisibility(
+                            visible = isRecurring,
+                            enter = if (prefersReducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+                            exit = if (prefersReducedMotion) ExitTransition.None else fadeOut() + shrinkVertically()
+                        ) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     RecurrenceFrequency.entries.forEach { freq ->
@@ -809,7 +825,7 @@ fun AddTransactionScreen(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = finColors.expense),
                         modifier = Modifier.fillMaxWidth().height(50.dp).testTag("btn_delete_in_edit")
                     ) {
-                        Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text("Hapus Transaksi", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 6.dp))
                     }
                 }

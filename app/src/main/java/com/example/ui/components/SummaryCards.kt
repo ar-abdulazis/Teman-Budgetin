@@ -13,15 +13,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.TrendingDown
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.ShoppingBag
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.automirrored.outlined.TrendingDown
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -45,6 +45,7 @@ import com.example.model.BudgetSummaryItem
 import com.example.model.DebtSummaryItem
 import com.example.model.GoalSummaryItem
 import com.example.ui.theme.LocalFinanceColors
+import com.example.ui.theme.TabularAmountLarge
 import java.util.Locale
 
 @Composable
@@ -96,7 +97,7 @@ fun CashFlowSummaryCard(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(
-                        imageVector = if (isSurplus) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown,
+                        imageVector = if (isSurplus) Icons.AutoMirrored.Outlined.TrendingUp else Icons.AutoMirrored.Outlined.TrendingDown,
                         contentDescription = flowStatusText,
                         tint = flowColor,
                         modifier = Modifier.size(16.dp)
@@ -112,11 +113,12 @@ fun CashFlowSummaryCard(
 
             Text(
                 text = RupiahFormatter.format(netCashFlow, includeSign = true),
-                style = MaterialTheme.typography.headlineMedium,
+                style = TabularAmountLarge,
                 color = flowColor,
-                fontWeight = FontWeight.Bold,
                 modifier = Modifier.testTag("net_cash_flow_amount")
             )
+
+            LedgerRuleDivider(accentColor = MaterialTheme.colorScheme.outline)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -126,7 +128,7 @@ fun CashFlowSummaryCard(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("income_summary_tile"),
-                    cornerRadius = 14.dp,
+                    cornerRadius = 12.dp,
                     contentPadding = PaddingValues(12.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -142,7 +144,7 @@ fun CashFlowSummaryCard(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.ArrowDownward,
+                                    imageVector = Icons.Outlined.ArrowDownward,
                                     contentDescription = "Pemasukan",
                                     tint = finColors.income,
                                     modifier = Modifier.size(14.dp)
@@ -169,7 +171,7 @@ fun CashFlowSummaryCard(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("expense_summary_tile"),
-                    cornerRadius = 14.dp,
+                    cornerRadius = 12.dp,
                     contentPadding = PaddingValues(12.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -185,7 +187,7 @@ fun CashFlowSummaryCard(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.ArrowUpward,
+                                    imageVector = Icons.Outlined.ArrowUpward,
                                     contentDescription = "Pengeluaran",
                                     tint = finColors.expense,
                                     modifier = Modifier.size(14.dp)
@@ -219,6 +221,7 @@ fun QuickAddTransactionButtons(
     modifier: Modifier = Modifier
 ) {
     val finColors = LocalFinanceColors.current
+    val buttonContentColor = MaterialTheme.colorScheme.onPrimary
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -226,10 +229,10 @@ fun QuickAddTransactionButtons(
     ) {
         Button(
             onClick = onAddIncome,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = finColors.income,
-                contentColor = Color.White
+                contentColor = buttonContentColor
             ),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
             modifier = Modifier
@@ -238,7 +241,7 @@ fun QuickAddTransactionButtons(
                 .testTag("btn_add_income")
         ) {
             Icon(
-                imageVector = Icons.Filled.ArrowDownward,
+                imageVector = Icons.Outlined.ArrowDownward,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp)
             )
@@ -254,10 +257,10 @@ fun QuickAddTransactionButtons(
 
         Button(
             onClick = onAddExpense,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = finColors.expense,
-                contentColor = Color.White
+                contentColor = buttonContentColor
             ),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
             modifier = Modifier
@@ -266,7 +269,7 @@ fun QuickAddTransactionButtons(
                 .testTag("btn_add_expense")
         ) {
             Icon(
-                imageVector = Icons.Filled.ArrowUpward,
+                imageVector = Icons.Outlined.ArrowUpward,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp)
             )
@@ -361,8 +364,8 @@ fun BudgetSummaryDashboardCard(
                         else -> finColors.income
                     }
                     val statusIcon = when {
-                        item.usageRatio >= 0.8f -> Icons.Filled.Warning
-                        else -> Icons.Filled.CheckCircle
+                        item.usageRatio >= 0.8f -> Icons.Outlined.WarningAmber
+                        else -> Icons.Outlined.CheckCircle
                     }
                     SoftNeumorphicInset(
                         modifier = Modifier.fillMaxWidth(),
@@ -508,7 +511,7 @@ fun GoalsSummaryDashboardCard(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Flag,
+                                        imageVector = Icons.Outlined.Flag,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(16.dp)
@@ -608,7 +611,7 @@ fun DebtAndShoppingDashboardCard(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.CreditCard,
+                                imageVector = Icons.Outlined.CreditCard,
                                 contentDescription = null,
                                 tint = finColors.expense,
                                 modifier = Modifier.size(16.dp)
@@ -656,7 +659,7 @@ fun DebtAndShoppingDashboardCard(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.ShoppingBag,
+                                imageVector = Icons.Outlined.ShoppingBag,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)

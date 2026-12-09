@@ -1,6 +1,13 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,7 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,6 +69,8 @@ import com.example.calculation.RupiahFormatter
 import com.example.model.CategoryExpenseSlice
 import com.example.model.TrendPoint
 import com.example.ui.theme.LocalFinanceColors
+import com.example.ui.theme.PlusJakartaSansFamily
+import com.example.ui.theme.rememberPrefersReducedMotion
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -284,6 +293,7 @@ fun IncomeExpenseLineChartCard(
     modifier: Modifier = Modifier
 ) {
     val finColors = LocalFinanceColors.current
+    val prefersReducedMotion = rememberPrefersReducedMotion()
     val textMeasurer = rememberTextMeasurer()
     var showDataTable by remember { mutableStateOf(false) }
     var selectedPointIndex by remember(trendPoints) {
@@ -323,7 +333,7 @@ fun IncomeExpenseLineChartCard(
                         .testTag("toggle_line_table_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.TableChart,
+                        imageVector = Icons.Outlined.TableChart,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
@@ -379,9 +389,11 @@ fun IncomeExpenseLineChartCard(
                 val pointSurfaceColor = MaterialTheme.colorScheme.surface
 
                 val labelStyle = TextStyle(
+                    fontFamily = PlusJakartaSansFamily,
                     fontSize = 10.sp,
                     color = axisLabelColor,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    fontFeatureSettings = "tnum"
                 )
 
                 SoftNeumorphicInset(
@@ -608,7 +620,11 @@ fun IncomeExpenseLineChartCard(
                 }
 
                 // Numerical Data Table Toggle
-                AnimatedVisibility(visible = showDataTable) {
+                AnimatedVisibility(
+                    visible = showDataTable,
+                    enter = if (prefersReducedMotion) EnterTransition.None else fadeIn(tween(180)) + expandVertically(tween(180)),
+                    exit = if (prefersReducedMotion) ExitTransition.None else fadeOut(tween(140)) + shrinkVertically(tween(140))
+                ) {
                     SoftNeumorphicInset(
                         modifier = Modifier
                             .fillMaxWidth()

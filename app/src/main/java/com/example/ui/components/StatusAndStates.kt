@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -22,35 +23,35 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LocalCafe
-import androidx.compose.material.icons.filled.MedicalServices
-import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.Pets
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.Savings
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Science
-import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.Storefront
-import androidx.compose.material.icons.filled.VolunteerActivism
-import androidx.compose.material.icons.filled.Work
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.CardGiftcard
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LocalCafe
+import androidx.compose.material.icons.outlined.MedicalServices
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Pets
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.VolunteerActivism
+import androidx.compose.material.icons.outlined.Work
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -75,6 +76,7 @@ import com.example.calculation.DateUtils
 import com.example.calculation.RupiahFormatter
 import com.example.model.RecurringDueProposal
 import com.example.ui.theme.LocalFinanceColors
+import com.example.ui.theme.rememberPrefersReducedMotion
 
 @Composable
 fun CategoryVectorIcon(
@@ -84,24 +86,24 @@ fun CategoryVectorIcon(
     size: Dp = 20.dp
 ) {
     val vector: ImageVector = when (iconKey) {
-        "shopping_cart" -> Icons.Filled.ShoppingCart
-        "bolt" -> Icons.Filled.Bolt
-        "directions_car" -> Icons.Filled.DirectionsCar
-        "school" -> Icons.Filled.School
-        "medical_services" -> Icons.Filled.MedicalServices
-        "restaurant" -> Icons.Filled.Restaurant
-        "payments" -> Icons.Filled.Payments
-        "storefront" -> Icons.Filled.Storefront
-        "card_giftcard" -> Icons.Filled.CardGiftcard
-        "volunteer_activism" -> Icons.Filled.VolunteerActivism
-        "account_balance" -> Icons.Filled.AccountBalance
-        "credit_card" -> Icons.Filled.CreditCard
-        "savings" -> Icons.Filled.Savings
-        "home" -> Icons.Filled.Home
-        "pets" -> Icons.Filled.Pets
-        "work" -> Icons.Filled.Work
-        "local_cafe" -> Icons.Filled.LocalCafe
-        else -> Icons.AutoMirrored.Filled.ReceiptLong
+        "shopping_cart" -> Icons.Outlined.ShoppingCart
+        "bolt" -> Icons.Outlined.Bolt
+        "directions_car" -> Icons.Outlined.DirectionsCar
+        "school" -> Icons.Outlined.School
+        "medical_services" -> Icons.Outlined.MedicalServices
+        "restaurant" -> Icons.Outlined.Restaurant
+        "payments" -> Icons.Outlined.Payments
+        "storefront" -> Icons.Outlined.Storefront
+        "card_giftcard" -> Icons.Outlined.CardGiftcard
+        "volunteer_activism" -> Icons.Outlined.VolunteerActivism
+        "account_balance" -> Icons.Outlined.AccountBalance
+        "credit_card" -> Icons.Outlined.CreditCard
+        "savings" -> Icons.Outlined.Savings
+        "home" -> Icons.Outlined.Home
+        "pets" -> Icons.Outlined.Pets
+        "work" -> Icons.Outlined.Work
+        "local_cafe" -> Icons.Outlined.LocalCafe
+        else -> Icons.AutoMirrored.Outlined.ReceiptLong
     }
     Icon(
         imageVector = vector,
@@ -124,31 +126,31 @@ fun DataSourceModePill(
         isDemoMode -> Quadruple(
             finColors.warningContainer,
             finColors.warning,
-            Icons.Filled.Science,
+            Icons.Outlined.Science,
             "Mode Demo • Data Contoh"
         )
         isLocalOnlySection -> Quadruple(
             MaterialTheme.colorScheme.surfaceVariant,
             MaterialTheme.colorScheme.onSurfaceVariant,
-            Icons.Filled.PhoneAndroid,
+            Icons.Outlined.PhoneAndroid,
             "Data Lokal Perangkat"
         )
         isOfflineMode -> Quadruple(
             MaterialTheme.colorScheme.surfaceVariant,
             MaterialTheme.colorScheme.onSurfaceVariant,
-            Icons.Filled.PhoneAndroid,
+            Icons.Outlined.PhoneAndroid,
             "Mode Offline (Perangkat)"
         )
         !isDeviceOnline -> Quadruple(
             finColors.warningContainer,
             finColors.warning,
-            Icons.Filled.CloudOff,
+            Icons.Outlined.CloudOff,
             "Offline Sementara"
         )
         else -> Quadruple(
             finColors.incomeContainer,
             finColors.income,
-            Icons.Filled.CloudDone,
+            Icons.Outlined.CloudDone,
             "Akun Cloud"
         )
     }
@@ -202,10 +204,10 @@ fun DataModeBanner(
         else -> finColors.infoContainer
     }
     val leadingIcon = when {
-        isDemoMode -> Icons.Filled.Science
-        isLocalOnlySection || isOfflineMode -> Icons.Filled.PhoneAndroid
-        !isDeviceOnline -> Icons.Filled.CloudOff
-        else -> Icons.Filled.Info
+        isDemoMode -> Icons.Outlined.Science
+        isLocalOnlySection || isOfflineMode -> Icons.Outlined.PhoneAndroid
+        !isDeviceOnline -> Icons.Outlined.CloudOff
+        else -> Icons.Outlined.Info
     }
     val message = when {
         isDemoMode ->
@@ -289,12 +291,14 @@ fun CloudFeedbackBanner(
     val text = errorMessage ?: statusMessage ?: return
     val isError = errorMessage != null
     val finColors = LocalFinanceColors.current
+    val prefersReducedMotion = rememberPrefersReducedMotion()
     val fg = if (isError) finColors.expense else finColors.income
-    val icon = if (isError) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle
+    val icon = if (isError) Icons.Outlined.ErrorOutline else Icons.Outlined.CheckCircle
 
     SoftNeumorphicInset(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (prefersReducedMotion) Modifier else Modifier.animateContentSize(tween(180)))
             .testTag("cloud_feedback_banner"),
         cornerRadius = 14.dp,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
@@ -398,7 +402,7 @@ fun RecurringApprovalBannerCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Repeat,
+                        imageVector = Icons.Outlined.Repeat,
                         contentDescription = null,
                         tint = finColors.info,
                         modifier = Modifier.size(18.dp)
@@ -458,7 +462,7 @@ fun RecurringApprovalBannerCard(
                         .testTag("btn_skip_recurring")
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = Icons.Outlined.Close,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
@@ -481,7 +485,7 @@ fun RecurringApprovalBannerCard(
                         .testTag("btn_approve_recurring")
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Check,
+                        imageVector = Icons.Outlined.Check,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
@@ -527,7 +531,7 @@ fun EmptyStateCard(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Filled.AccountBalanceWallet,
+                    imageVector = Icons.Outlined.AccountBalanceWallet,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(28.dp)
@@ -588,16 +592,22 @@ fun EmptyStateCard(
 fun DashboardLoadingSkeleton(
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "skeleton_pulse")
-    val alpha by infiniteTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.75f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 800),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "skeleton_alpha"
-    )
+    val prefersReducedMotion = rememberPrefersReducedMotion()
+    val alpha = if (prefersReducedMotion) {
+        0.55f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "skeleton_pulse")
+        val animatedAlpha by infiniteTransition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 0.72f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 800),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "skeleton_alpha"
+        )
+        animatedAlpha
+    }
     val shimmerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)
 
     Column(

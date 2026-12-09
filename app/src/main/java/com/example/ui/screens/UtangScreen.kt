@@ -27,17 +27,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -97,6 +97,7 @@ import com.example.ui.components.SoftNeumorphicCard
 import com.example.ui.components.SoftNeumorphicInset
 import com.example.ui.components.matchesDateFilter
 import com.example.ui.theme.LocalFinanceColors
+import com.example.ui.theme.TabularAmountLarge
 import com.example.viewmodel.MainUiState
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -356,7 +357,7 @@ fun UtangScreen(
                     }
                     if (hasDueDate) {
                         OutlinedButton(onClick = { showDueDatePicker = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                            Icon(Icons.Filled.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Outlined.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
                             Text("Jatuh tempo: ${DateUtils.formatShortDate(dueDateEpochDay)}", modifier = Modifier.padding(start = 8.dp))
                         }
                     }
@@ -585,12 +586,12 @@ fun UtangScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 },
                 actions = {
                     IconButton(onClick = { openAddDebt() }, modifier = Modifier.size(48.dp).testTag("btn_add_debt")) {
-                        Icon(Icons.Filled.Add, contentDescription = "Tambah utang")
+                        Icon(Icons.Outlined.Add, contentDescription = "Tambah utang")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -717,7 +718,7 @@ fun UtangScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(Icons.Filled.SwapVert, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.SwapVert, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                             DebtSortOrder.entries.forEach { order ->
                                 val selected = sortOrder == order
                                 Box(
@@ -774,7 +775,7 @@ fun UtangScreen(
                                 Text("Total Sisa Pokok Utang (${displayedDebts.size} catatan)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
                                     text = RupiahFormatter.format(totalRemaining),
-                                    style = MaterialTheme.typography.headlineMedium,
+                                    style = TabularAmountLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = if (totalRemaining > 0L) finColors.expense else finColors.income
                                 )
@@ -836,7 +837,7 @@ fun UtangScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                                             ) {
-                                                Icon(Icons.Filled.Flag, contentDescription = null, tint = priColor, modifier = Modifier.size(11.dp))
+                                                Icon(Icons.Outlined.Flag, contentDescription = null, tint = priColor, modifier = Modifier.size(11.dp))
                                                 Text(
                                                     text = item.debt.priority.label,
                                                     style = MaterialTheme.typography.labelSmall,
@@ -850,9 +851,9 @@ fun UtangScreen(
                                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                                             ) {
                                                 val stIcon = when {
-                                                    item.isPaidOff -> Icons.Filled.CheckCircle
-                                                    item.isOverdue -> Icons.Filled.ErrorOutline
-                                                    else -> Icons.Filled.Schedule
+                                                    item.isPaidOff -> Icons.Outlined.CheckCircle
+                                                    item.isOverdue -> Icons.Outlined.ErrorOutline
+                                                    else -> Icons.Outlined.Schedule
                                                 }
                                                 Icon(stIcon, contentDescription = null, tint = statusColor, modifier = Modifier.size(11.dp))
                                                 Text(
@@ -869,10 +870,10 @@ fun UtangScreen(
 
                                     Row {
                                         IconButton(onClick = { openEditDebt(item) }, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
-                                            Icon(Icons.Filled.Edit, contentDescription = "Edit utang", modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Outlined.Edit, contentDescription = "Edit utang", modifier = Modifier.size(18.dp))
                                         }
                                         IconButton(onClick = { pendingDeleteDebt = item }, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
-                                            Icon(Icons.Filled.DeleteOutline, contentDescription = "Hapus utang", modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Outlined.DeleteOutline, contentDescription = "Hapus utang", modifier = Modifier.size(18.dp))
                                         }
                                     }
                                 }
@@ -899,7 +900,7 @@ fun UtangScreen(
                                 SoftNeumorphicInset(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp, contentPadding = PaddingValues(10.dp)) {
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Icon(Icons.Filled.Schedule, contentDescription = null, tint = finColors.info, modifier = Modifier.size(15.dp))
+                                            Icon(Icons.Outlined.Schedule, contentDescription = null, tint = finColors.info, modifier = Modifier.size(15.dp))
                                             Text(
                                                 text = buildString {
                                                     append(item.debt.scheduleLabel)
@@ -941,12 +942,12 @@ fun UtangScreen(
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("btn_pay_debt_${item.debt.id}")
                                     ) {
-                                        Icon(Icons.Filled.Payments, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Outlined.Payments, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Text("Catat Pembayaran", modifier = Modifier.padding(start = 6.dp))
                                     }
                                 } else {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = finColors.income, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = finColors.income, modifier = Modifier.size(18.dp))
                                         Text("Utang sudah lunas", style = MaterialTheme.typography.labelMedium, color = finColors.income, fontWeight = FontWeight.Bold)
                                     }
                                 }

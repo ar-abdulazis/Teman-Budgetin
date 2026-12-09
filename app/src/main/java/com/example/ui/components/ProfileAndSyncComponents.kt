@@ -32,17 +32,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Science
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.SyncProblem
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.SyncProblem
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -210,37 +210,37 @@ fun SyncStatusPill(
         SyncStateStatus.CONFLICT -> Triple(
             finColors.expense.copy(alpha = 0.14f),
             finColors.expense,
-            Icons.Filled.SyncProblem
+            Icons.Outlined.SyncProblem
         )
         SyncStateStatus.FAILED -> Triple(
             finColors.expense.copy(alpha = 0.14f),
             finColors.expense,
-            Icons.Filled.ErrorOutline
+            Icons.Outlined.ErrorOutline
         )
         SyncStateStatus.DEMO -> Triple(
             finColors.warning.copy(alpha = 0.16f),
             finColors.warning,
-            Icons.Filled.Science
+            Icons.Outlined.Science
         )
         SyncStateStatus.PENDING_SYNC -> Triple(
             finColors.warning.copy(alpha = 0.16f),
             finColors.warning,
-            Icons.Filled.CloudSync
+            Icons.Outlined.CloudSync
         )
         SyncStateStatus.DEVICE_ONLY -> Triple(
             MaterialTheme.colorScheme.surfaceVariant,
             MaterialTheme.colorScheme.onSurfaceVariant,
-            Icons.Filled.PhoneAndroid
+            Icons.Outlined.PhoneAndroid
         )
         SyncStateStatus.UNCERTAIN -> Triple(
             finColors.infoContainer,
             finColors.info,
-            Icons.Filled.HelpOutline
+            Icons.AutoMirrored.Outlined.HelpOutline
         )
         SyncStateStatus.SYNCED -> Triple(
             finColors.income.copy(alpha = 0.15f),
             finColors.income,
-            Icons.Filled.CloudDone
+            Icons.Outlined.CloudDone
         )
     }
 
@@ -428,7 +428,7 @@ fun SyncStatusCenterSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Filled.Shield, contentDescription = null, tint = finColors.income, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.Shield, contentDescription = null, tint = finColors.income, modifier = Modifier.size(18.dp))
                         Text(
                             text = "Cadangan keamanan lokal otomatis terakhir: ${profile.lastSafetyBackupLabel}",
                             style = MaterialTheme.typography.bodySmall,
@@ -470,7 +470,7 @@ fun SyncStatusCenterSheet(
                             if (isSyncingNow) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                             } else {
-                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             }
                             Text(
                                 text = when {
@@ -596,7 +596,7 @@ fun SyncStatusCenterSheet(
                                             .height(48.dp)
                                             .testTag("btn_sync_item_retry_${item.entityId}")
                                     ) {
-                                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Text(
                                             text = if (isDeviceOnline) "Coba Sinkronkan Ulang" else "Menunggu Internet",
                                             modifier = Modifier.padding(start = 6.dp)
@@ -787,7 +787,7 @@ fun SyncConflictResolutionDialog(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Icon(Icons.Filled.Warning, contentDescription = null, tint = finColors.expense, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = finColors.expense, modifier = Modifier.size(18.dp))
                                     Text(
                                         text = "Konfirmasi Dampak Penggantian",
                                         style = MaterialTheme.typography.labelLarge,

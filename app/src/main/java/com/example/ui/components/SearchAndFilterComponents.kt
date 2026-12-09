@@ -17,9 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -100,7 +100,7 @@ fun SearchInputField(
             .testTag(testTag),
         leadingIcon = {
             Icon(
-                imageVector = Icons.Filled.Search,
+                imageVector = Icons.Outlined.Search,
                 contentDescription = "Cari"
             )
         },
@@ -108,7 +108,7 @@ fun SearchInputField(
             if (query.isNotEmpty()) {
                 IconButton(onClick = { onQueryChange("") }) {
                     Icon(
-                        imageVector = Icons.Filled.Clear,
+                        imageVector = Icons.Outlined.Clear,
                         contentDescription = "Bersihkan pencarian"
                     )
                 }
@@ -116,7 +116,7 @@ fun SearchInputField(
         },
         placeholder = { Text(placeholder) },
         singleLine = true,
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(14.dp)
     )
 }
 
@@ -173,7 +173,7 @@ fun DateFilterChipsRow(
             ) {
                 if (filter == ListDateFilter.CUSTOM) {
                     Icon(
-                        imageVector = Icons.Filled.DateRange,
+                        imageVector = Icons.Outlined.DateRange,
                         contentDescription = null,
                         tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp)

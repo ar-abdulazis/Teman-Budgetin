@@ -26,12 +26,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -416,12 +416,12 @@ fun BelanjaScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 },
                 actions = {
                     IconButton(onClick = { openAddItem() }, modifier = Modifier.size(48.dp).testTag("btn_add_shopping")) {
-                        Icon(Icons.Filled.Add, contentDescription = "Tambah barang belanja")
+                        Icon(Icons.Outlined.Add, contentDescription = "Tambah barang belanja")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -577,7 +577,7 @@ fun BelanjaScreen(
                                         ),
                                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("btn_convert_all_purchased")
                                     ) {
-                                        Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.AutoMirrored.Outlined.ReceiptLong, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Text("Catat ${purchasedReadyToConvert.size} Barang Terbeli ke Pengeluaran", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
                                     }
                                 }
@@ -614,10 +614,10 @@ fun BelanjaScreen(
                                         )
                                     }
                                     IconButton(onClick = { openEditItem(item) }, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
-                                        Icon(Icons.Filled.Edit, contentDescription = "Edit barang", modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Outlined.Edit, contentDescription = "Edit barang", modifier = Modifier.size(18.dp))
                                     }
                                     IconButton(onClick = { pendingDeleteItem = item }, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
-                                        Icon(Icons.Filled.DeleteOutline, contentDescription = "Hapus barang", modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Hapus barang", modifier = Modifier.size(18.dp))
                                     }
                                 }
 
@@ -627,7 +627,7 @@ fun BelanjaScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = finColors.income, modifier = Modifier.size(15.dp))
+                                        Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = finColors.income, modifier = Modifier.size(15.dp))
                                         Text("Sudah dicatat sebagai transaksi pengeluaran", style = MaterialTheme.typography.labelSmall, color = finColors.income, fontWeight = FontWeight.Bold)
                                     }
                                 } else if (item.isPurchased) {
@@ -636,7 +636,7 @@ fun BelanjaScreen(
                                         shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_convert_single_${item.id}")
                                     ) {
-                                        Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.AutoMirrored.Outlined.ReceiptLong, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Text("Catat sebagai Pengeluaran", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 6.dp))
                                     }
                                 }

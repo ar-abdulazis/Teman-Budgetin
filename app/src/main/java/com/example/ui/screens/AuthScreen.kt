@@ -24,20 +24,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Login
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Login
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -305,7 +305,7 @@ fun AuthScreen(
                                 .testTag("btn_auth_back")
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                                 contentDescription = "Kembali ke layar awal autentikasi"
                             )
                         }
@@ -317,7 +317,7 @@ fun AuthScreen(
                             .testTag("auth_toggle_theme")
                     ) {
                         Icon(
-                            imageVector = if (isDarkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                            imageVector = if (isDarkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
                             contentDescription = "Ubah tema terang atau gelap"
                         )
                     }
@@ -366,7 +366,7 @@ fun AuthScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.AccountBalanceWallet,
+                                imageVector = Icons.Outlined.AccountBalanceWallet,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(36.dp)
@@ -431,7 +431,7 @@ fun AuthScreen(
                                             modifier = Modifier.padding(start = 10.dp)
                                         )
                                     } else {
-                                        Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(20.dp))
+                                        Icon(Icons.AutoMirrored.Outlined.Login, contentDescription = null, modifier = Modifier.size(20.dp))
                                         Text(
                                             text = "Lanjutkan dengan Google",
                                             fontWeight = FontWeight.Bold,
@@ -452,7 +452,7 @@ fun AuthScreen(
                                         .height(50.dp)
                                         .testTag("btn_auth_open_email_link")
                                 ) {
-                                    Icon(Icons.Filled.Email, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.Email, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Text("Masuk lewat tautan email", modifier = Modifier.padding(start = 8.dp))
                                 }
 
@@ -473,7 +473,7 @@ fun AuthScreen(
                                             .height(50.dp)
                                             .testTag("btn_auth_open_login")
                                     ) {
-                                        Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Outlined.Person, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Text("Masuk", modifier = Modifier.padding(start = 6.dp))
                                     }
 
@@ -490,7 +490,7 @@ fun AuthScreen(
                                             .height(50.dp)
                                             .testTag("btn_auth_open_register")
                                     ) {
-                                        Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Outlined.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Text("Daftar", modifier = Modifier.padding(start = 6.dp))
                                     }
                                 }
@@ -507,7 +507,7 @@ fun AuthScreen(
                                         .height(50.dp)
                                         .testTag("btn_auth_offline_mode")
                                 ) {
-                                    Icon(Icons.Filled.CloudOff, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.CloudOff, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Text(
                                         text = "Gunakan aplikasi offline tanpa akun",
                                         fontWeight = FontWeight.Medium,
@@ -526,7 +526,7 @@ fun AuthScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.Top
                             ) {
-                                Icon(Icons.Filled.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                 Text(
                                     text = "Data offline disimpan lokal di perangkat (Profil Lokal) dan dapat digabungkan kapan saja saat Anda masuk ke akun cloud. Kata sandi tidak pernah disimpan di perangkat.",
                                     style = MaterialTheme.typography.bodySmall,
@@ -569,7 +569,7 @@ fun AuthScreen(
                                             modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
-                                                imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                                imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                                                 contentDescription = "Tampilkan atau sembunyikan password"
                                             )
                                         }
@@ -659,7 +659,7 @@ fun AuthScreen(
                                             modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
-                                                imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                                imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                                                 contentDescription = "Tampilkan atau sembunyikan password"
                                             )
                                         }
@@ -699,7 +699,7 @@ fun AuthScreen(
                                         contentPadding = PaddingValues(10.dp)
                                     ) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Icon(Icons.Filled.Warning, contentDescription = null, tint = finColors.warning, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = finColors.warning, modifier = Modifier.size(18.dp))
                                             Text(
                                                 text = "Tanpa email pemulihan yang terverifikasi, pemulihan akun mungkin tidak tersedia bila Anda lupa password.",
                                                 style = MaterialTheme.typography.bodySmall,
@@ -905,7 +905,7 @@ private fun ServerPendingNoticeCard() {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.Top
         ) {
-            Icon(Icons.Filled.Info, contentDescription = null, tint = finColors.warning, modifier = Modifier.size(18.dp))
+            Icon(Icons.Outlined.Info, contentDescription = null, tint = finColors.warning, modifier = Modifier.size(18.dp))
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = "Status: Menunggu konfigurasi server",

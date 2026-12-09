@@ -29,18 +29,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.FamilyRestroom
-import androidx.compose.material.icons.filled.GroupAdd
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MailOutline
-import androidx.compose.material.icons.filled.PersonRemove
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ExitToApp
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.FamilyRestroom
+import androidx.compose.material.icons.outlined.GroupAdd
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MailOutline
+import androidx.compose.material.icons.outlined.PersonRemove
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -377,7 +377,7 @@ fun KeluargaScreen(
                                 .size(48.dp)
                                 .testTag("btn_back_keluarga")
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Kembali")
                         }
                         Column {
                             FlowRow(
@@ -412,7 +412,7 @@ fun KeluargaScreen(
                                 .heightIn(min = 48.dp)
                                 .testTag("btn_create_family")
                         ) {
-                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Text("Buat", modifier = Modifier.padding(start = 4.dp))
                         }
                     }
@@ -431,7 +431,7 @@ fun KeluargaScreen(
                         verticalAlignment = Alignment.Top
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Lock,
+                            imageVector = Icons.Outlined.Lock,
                             contentDescription = null,
                             tint = finColors.info,
                             modifier = Modifier.size(18.dp)
@@ -472,7 +472,7 @@ fun KeluargaScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Filled.MailOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Outlined.MailOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Text(
                                     text = "Undangan Keluarga Masuk (${pendingIncoming.size})",
                                     style = MaterialTheme.typography.titleMedium
@@ -509,7 +509,7 @@ fun KeluargaScreen(
                                                     .height(48.dp)
                                                     .testTag("btn_decline_invite_${inv.id}")
                                             ) {
-                                                Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Text("Tolak", modifier = Modifier.padding(start = 4.dp))
                                             }
                                             Button(
@@ -519,7 +519,7 @@ fun KeluargaScreen(
                                                     .height(48.dp)
                                                     .testTag("btn_accept_invite_${inv.id}")
                                             ) {
-                                                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Text("Terima Undangan", modifier = Modifier.padding(start = 4.dp))
                                             }
                                         }
@@ -617,7 +617,7 @@ fun KeluargaScreen(
                                                 .background(MaterialTheme.colorScheme.primaryContainer),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(Icons.Filled.FamilyRestroom, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                            Icon(Icons.Outlined.FamilyRestroom, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                         }
                                         Column {
                                             Text(fam.name, style = MaterialTheme.typography.titleMedium)
@@ -635,7 +635,7 @@ fun KeluargaScreen(
                                                 .height(48.dp)
                                                 .testTag("btn_open_invite_dialog")
                                         ) {
-                                            Icon(Icons.Filled.GroupAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Outlined.GroupAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Text("Undang", modifier = Modifier.padding(start = 6.dp))
                                         }
                                     } else {
@@ -643,7 +643,7 @@ fun KeluargaScreen(
                                             onClick = { pendingLeaveFamily = fam },
                                             modifier = Modifier.height(48.dp)
                                         ) {
-                                            Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.AutoMirrored.Outlined.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Text("Keluar", modifier = Modifier.padding(start = 6.dp))
                                         }
                                     }
@@ -680,7 +680,7 @@ fun KeluargaScreen(
                                                         .testTag("btn_revoke_member_${member.uid}")
                                                 ) {
                                                     Icon(
-                                                        imageVector = Icons.Filled.PersonRemove,
+                                                        imageVector = Icons.Outlined.PersonRemove,
                                                         contentDescription = "Cabut akses ${member.displayName}",
                                                         tint = finColors.expense
                                                     )
@@ -758,7 +758,7 @@ fun KeluargaScreen(
                                             .height(48.dp)
                                             .testTag("btn_share_transaction_picker")
                                     ) {
-                                        Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Text("Bagikan", modifier = Modifier.padding(start = 6.dp))
                                     }
                                 }
@@ -816,7 +816,7 @@ fun KeluargaScreen(
                                                             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                                         ) {
                                                             Icon(
-                                                                imageVector = Icons.Filled.DeleteOutline,
+                                                                imageVector = Icons.Outlined.DeleteOutline,
                                                                 contentDescription = "Hapus dari catatan bersama",
                                                                 modifier = Modifier.size(18.dp)
                                                             )

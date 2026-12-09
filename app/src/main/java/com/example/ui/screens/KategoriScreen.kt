@@ -27,13 +27,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -255,7 +255,7 @@ fun KategoriScreen(
                                         modifier = Modifier.weight(1f)
                                     )
                                     if (selected) {
-                                        Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
@@ -289,7 +289,7 @@ fun KategoriScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (selected) {
-                                        Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Outlined.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
@@ -375,7 +375,7 @@ fun KategoriScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 },
                 actions = {
@@ -385,7 +385,7 @@ fun KategoriScreen(
                             .size(48.dp)
                             .testTag("btn_add_category")
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = "Tambah kategori")
+                        Icon(Icons.Outlined.Add, contentDescription = "Tambah kategori")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -419,7 +419,7 @@ fun KategoriScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.Top
                         ) {
-                            Icon(Icons.Filled.Info, contentDescription = null, tint = finColors.info, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.Info, contentDescription = null, tint = finColors.info, modifier = Modifier.size(18.dp))
                             Text(
                                 text = "Daftar kategori tersimpan lokal di perangkat (Room/SQLite) dan dapat ditambah, diubah, atau diarsipkan tanpa menghapus transaksi lama. Pemasukan \"Penerimaan pinjaman\" dipisahkan dari pendapatan biasa dan dapat ditautkan ke catatan utang.",
                                 style = MaterialTheme.typography.bodySmall,
@@ -592,7 +592,7 @@ fun KategoriScreen(
                                         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("btn_edit_cat_${cat.id}")
                                 ) {
-                                    Icon(Icons.Filled.Edit, contentDescription = "Edit kategori", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.Edit, contentDescription = "Edit kategori", modifier = Modifier.size(18.dp))
                                 }
                                 IconButton(
                                     onClick = { onToggleArchive(cat.id) },
@@ -601,7 +601,7 @@ fun KategoriScreen(
                                         .testTag("btn_archive_cat_${cat.id}")
                                 ) {
                                     Icon(
-                                        imageVector = if (cat.isArchived) Icons.Filled.Unarchive else Icons.Filled.Archive,
+                                        imageVector = if (cat.isArchived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
                                         contentDescription = if (cat.isArchived) "Aktifkan kategori" else "Arsipkan kategori",
                                         tint = if (cat.isArchived) finColors.income else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp)

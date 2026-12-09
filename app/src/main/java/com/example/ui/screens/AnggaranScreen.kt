@@ -26,13 +26,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -291,7 +291,7 @@ fun AnggaranScreen(
                             .testTag("btn_add_budget")
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Add,
+                            imageVector = Icons.Outlined.Add,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -464,7 +464,7 @@ fun AnggaranScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Flag,
+                                        imageVector = Icons.Outlined.Flag,
                                         contentDescription = null,
                                         tint = finColors.info,
                                         modifier = Modifier.size(14.dp)
@@ -476,7 +476,7 @@ fun AnggaranScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.ReceiptLong,
+                                        imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
                                         contentDescription = null,
                                         tint = finColors.expense,
                                         modifier = Modifier.size(14.dp)
@@ -583,19 +583,19 @@ fun AnggaranScreen(
                             "Melebihi Batas",
                             finColors.expense,
                             finColors.expenseContainer,
-                            Icons.Filled.ErrorOutline
+                            Icons.Outlined.ErrorOutline
                         )
                         item.usageRatio >= 0.8f -> Quad(
                             "Hampir Habis",
                             finColors.warning,
                             finColors.warningContainer,
-                            Icons.Filled.Warning
+                            Icons.Outlined.WarningAmber
                         )
                         else -> Quad(
                             "Dalam Batas Aman",
                             finColors.income,
                             finColors.incomeContainer,
-                            Icons.Filled.CheckCircle
+                            Icons.Outlined.CheckCircle
                         )
                     }
 
@@ -669,7 +669,7 @@ fun AnggaranScreen(
                                         modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.DeleteOutline,
+                                            imageVector = Icons.Outlined.DeleteOutline,
                                             contentDescription = "Hapus anggaran",
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp)

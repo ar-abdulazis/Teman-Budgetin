@@ -25,19 +25,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -215,7 +215,7 @@ fun TransaksiScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
                             }
                         }
                     }
@@ -340,7 +340,7 @@ fun TransaksiScreen(
                                                 .heightIn(min = 48.dp)
                                                 .testTag("btn_undo_log_${log.id}")
                                         ) {
-                                            Icon(Icons.Filled.Undo, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Icon(Icons.Outlined.Undo, contentDescription = null, modifier = Modifier.size(15.dp))
                                             Text("Batalkan Reset & Pulihkan", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 4.dp))
                                         }
                                     }
@@ -501,7 +501,7 @@ fun TransaksiScreen(
                             .height(48.dp)
                             .testTag("btn_transaksi_add")
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text("Tambah", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 4.dp))
                     }
                 }
@@ -651,7 +651,7 @@ fun TransaksiScreen(
                             .heightIn(min = 48.dp)
                             .testTag("btn_open_categories")
                     ) {
-                        Icon(Icons.Filled.Category, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Outlined.Category, contentDescription = null, modifier = Modifier.size(16.dp))
                         Text(
                             text = "Kategori",
                             style = MaterialTheme.typography.labelMedium,
@@ -670,7 +670,7 @@ fun TransaksiScreen(
                             .heightIn(min = 48.dp)
                             .testTag("btn_open_reset_tx")
                     ) {
-                        Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Outlined.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
                         Text(
                             text = "Reset",
                             style = MaterialTheme.typography.labelMedium,
@@ -688,7 +688,7 @@ fun TransaksiScreen(
                             .heightIn(min = 48.dp)
                             .testTag("btn_open_reset_logs")
                     ) {
-                        Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(16.dp))
                         Text(
                             text = "Log (${uiState.resetLogs.size})",
                             style = MaterialTheme.typography.labelMedium,
@@ -719,7 +719,7 @@ fun TransaksiScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Filled.Analytics, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Outlined.Analytics, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Column {
                                 Text("Analisis Berbasis Aturan", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                                 Text(
@@ -729,7 +729,7 @@ fun TransaksiScreen(
                                 )
                             }
                         }
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Buka analisis")
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = "Buka analisis")
                     }
                 }
             }
@@ -830,7 +830,7 @@ fun TransaksiScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
-                                            Icon(Icons.Filled.Repeat, contentDescription = null, tint = finColors.info, modifier = Modifier.size(11.dp))
+                                            Icon(Icons.Outlined.Repeat, contentDescription = null, tint = finColors.info, modifier = Modifier.size(11.dp))
                                             Text(tx.recurrenceFrequency.label, style = MaterialTheme.typography.labelSmall, color = finColors.info)
                                         }
                                     }
@@ -860,7 +860,7 @@ fun TransaksiScreen(
                                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
                                     Icon(
-                                        imageVector = if (isIncome) Icons.Filled.ArrowDownward else Icons.Filled.ArrowUpward,
+                                        imageVector = if (isIncome) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward,
                                         contentDescription = tx.type.label,
                                         tint = amountColor,
                                         modifier = Modifier.size(14.dp)
@@ -878,20 +878,20 @@ fun TransaksiScreen(
                                             onClick = { pendingShareTx = tx },
                                             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_share_tx_${tx.id}")
                                         ) {
-                                            Icon(Icons.Filled.Share, contentDescription = "Bagikan ke keluarga", tint = finColors.info, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Outlined.Share, contentDescription = "Bagikan ke keluarga", tint = finColors.info, modifier = Modifier.size(18.dp))
                                         }
                                     }
                                     IconButton(
                                         onClick = { onEditTransactionClick(tx.id) },
                                         modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_edit_tx_${tx.id}")
                                     ) {
-                                        Icon(Icons.Filled.Edit, contentDescription = "Edit transaksi", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Outlined.Edit, contentDescription = "Edit transaksi", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                     }
                                     IconButton(
                                         onClick = { pendingDeleteTx = tx },
                                         modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("btn_delete_tx_${tx.id}")
                                     ) {
-                                        Icon(Icons.Filled.DeleteOutline, contentDescription = "Hapus transaksi", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Hapus transaksi", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }

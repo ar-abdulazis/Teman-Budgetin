@@ -1,6 +1,13 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,9 +21,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.example.calculation.RupiahFormatter
 import com.example.model.DebtRecommendationReport
 import com.example.ui.theme.LocalFinanceColors
+import com.example.ui.theme.rememberPrefersReducedMotion
 
 @Composable
 fun DebtPaymentRecommendationCard(
@@ -41,6 +49,7 @@ fun DebtPaymentRecommendationCard(
     modifier: Modifier = Modifier
 ) {
     val finColors = LocalFinanceColors.current
+    val prefersReducedMotion = rememberPrefersReducedMotion()
     var expanded by remember { mutableStateOf(true) }
 
     SoftNeumorphicCard(
@@ -69,7 +78,7 @@ fun DebtPaymentRecommendationCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Lightbulb,
+                            imageVector = Icons.Outlined.Lightbulb,
                             contentDescription = null,
                             tint = finColors.info,
                             modifier = Modifier.size(18.dp)
@@ -104,12 +113,16 @@ fun DebtPaymentRecommendationCard(
                     }
                 }
                 Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                     contentDescription = if (expanded) "Tutup saran" else "Buka saran"
                 )
             }
 
-            AnimatedVisibility(visible = expanded) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = if (prefersReducedMotion) EnterTransition.None else fadeIn(tween(180)) + expandVertically(tween(180)),
+                exit = if (prefersReducedMotion) ExitTransition.None else fadeOut(tween(140)) + shrinkVertically(tween(140))
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SoftNeumorphicInset(
                         modifier = Modifier.fillMaxWidth(),

@@ -30,32 +30,31 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.CurrencyExchange
-import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.RestorePage
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Summarize
-import androidx.compose.material.icons.filled.SyncProblem
-import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.CurrencyExchange
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.RestorePage
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Summarize
+import androidx.compose.material.icons.outlined.SyncProblem
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -311,7 +310,7 @@ fun ProfilScreen(
                             ) {
                                 Text(opt.label, style = MaterialTheme.typography.bodySmall)
                                 if (selected) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -725,7 +724,7 @@ fun ProfilScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Filled.Warning, contentDescription = null, tint = finColors.expense)
+                    Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = finColors.expense)
                     Text("Hapus Akun & Data")
                 }
             },
@@ -848,7 +847,10 @@ fun ProfilScreen(
                         }
                     },
                     enabled = !deleteBusy,
-                    colors = ButtonDefaults.buttonColors(containerColor = finColors.expense),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = finColors.expense,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     modifier = Modifier.testTag("confirm_delete_account_data")
                 ) {
                     Text(if (deleteBusy) "Menghapus..." else "Hapus Permanen")
@@ -888,7 +890,7 @@ fun ProfilScreen(
                             .testTag("btn_profil_back")
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                             contentDescription = "Kembali"
                         )
                     }
@@ -987,7 +989,7 @@ fun ProfilScreen(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Icon(
-                                            imageVector = if (profile.isEmailVerified) Icons.Filled.VerifiedUser else Icons.Filled.Info,
+                                            imageVector = if (profile.isEmailVerified) Icons.Outlined.VerifiedUser else Icons.Outlined.Info,
                                             contentDescription = null,
                                             tint = if (profile.isEmailVerified) finColors.income else finColors.warning,
                                             modifier = Modifier.size(14.dp)
@@ -1006,7 +1008,7 @@ fun ProfilScreen(
                                     .size(48.dp)
                                     .testTag("btn_profil_edit")
                             ) {
-                                Icon(Icons.Filled.Edit, contentDescription = "Edit Profil")
+                                Icon(Icons.Outlined.Edit, contentDescription = "Edit Profil")
                             }
                         }
 
@@ -1026,7 +1028,7 @@ fun ProfilScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("btn_profil_pick_photo")
                             ) {
-                                Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Text("Pilih Foto", modifier = Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
                             }
                             if (!profile.photoUri.isNullOrBlank()) {
@@ -1077,7 +1079,7 @@ fun ProfilScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (uiState.isOfflineMode) Icons.Filled.CloudOff else Icons.Filled.CloudSync,
+                                    imageVector = if (uiState.isOfflineMode) Icons.Outlined.CloudOff else Icons.Outlined.CloudSync,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -1153,14 +1155,17 @@ fun ProfilScreen(
                         if (uiState.syncConflicts.isNotEmpty()) {
                             Button(
                                 onClick = { activeConflict = uiState.syncConflicts.first() },
-                                colors = ButtonDefaults.buttonColors(containerColor = finColors.expense),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = finColors.expense,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
                                     .testTag("btn_resolve_conflicts")
                             ) {
-                                Icon(Icons.Filled.SyncProblem, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.SyncProblem, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Text("Selesaikan Konflik (${uiState.syncConflicts.size})", modifier = Modifier.padding(start = 8.dp))
                             }
                         }
@@ -1189,7 +1194,7 @@ fun ProfilScreen(
                                 if (uiState.isSyncingNow) {
                                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                 } else {
-                                    Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.CloudDone, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                                 Text(
                                     text = when {
@@ -1213,7 +1218,7 @@ fun ProfilScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Filled.Link, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Outlined.Link, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Text("Metode Login Terhubung", style = MaterialTheme.typography.titleMedium)
                         }
 
@@ -1229,7 +1234,7 @@ fun ProfilScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(method.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                    Icon(Icons.Filled.CheckCircle, contentDescription = "Aktif", tint = finColors.income, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.CheckCircle, contentDescription = "Aktif", tint = finColors.income, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -1273,7 +1278,7 @@ fun ProfilScreen(
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Icon(Icons.Filled.Email, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Outlined.Email, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Text("Hubungkan Tautan Email", modifier = Modifier.padding(start = 6.dp))
                                 }
                             }
@@ -1290,7 +1295,7 @@ fun ProfilScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Filled.CurrencyExchange, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Outlined.CurrencyExchange, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Text("Mata Uang & Tampilan", style = MaterialTheme.typography.titleMedium)
                         }
 
@@ -1325,13 +1330,13 @@ fun ProfilScreen(
                             }
                         }
 
-                        HorizontalDivider()
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Filled.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                             Text("Tema Tampilan", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Row(
@@ -1369,13 +1374,13 @@ fun ProfilScreen(
                             }
                         }
 
-                        HorizontalDivider()
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Filled.Notifications, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.Notifications, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                             Text("Pengaturan Notifikasi", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
 
@@ -1417,7 +1422,7 @@ fun ProfilScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Filled.Backup, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Outlined.Backup, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Text("Cadangan, Pemulihan & Ekspor", style = MaterialTheme.typography.titleMedium)
                         }
 
@@ -1452,7 +1457,7 @@ fun ProfilScreen(
                                     .height(48.dp)
                                     .testTag("btn_backup_export_json")
                             ) {
-                                Icon(Icons.Filled.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Outlined.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Text("Ekspor JSON", modifier = Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
                             }
                             OutlinedButton(
@@ -1463,7 +1468,7 @@ fun ProfilScreen(
                                     .height(48.dp)
                                     .testTag("btn_backup_import_json")
                             ) {
-                                Icon(Icons.Filled.RestorePage, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Outlined.RestorePage, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Text("Pulihkan JSON", modifier = Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
                             }
                         }
@@ -1487,7 +1492,7 @@ fun ProfilScreen(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Filled.Summarize, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Outlined.Summarize, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     Column {
                                         Text("Ekspor Laporan (CSV, PDF, Excel, Sheets)", style = MaterialTheme.typography.titleSmall)
                                         Text(
@@ -1497,7 +1502,7 @@ fun ProfilScreen(
                                         )
                                     }
                                 }
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
                             }
                         }
                     }
@@ -1512,7 +1517,7 @@ fun ProfilScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Filled.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Outlined.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Text("Keamanan & Pengelolaan Akun", style = MaterialTheme.typography.titleMedium)
                         }
 
@@ -1525,7 +1530,7 @@ fun ProfilScreen(
                                     .height(48.dp)
                                     .testTag("btn_profil_password_security")
                             ) {
-                                Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Outlined.Key, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Text(
                                     text = if (hasPasswordProvider) "Ubah / Reset Password Akun" else "Info Keamanan Login Tanpa Password",
                                     modifier = Modifier.padding(start = 8.dp)
@@ -1540,7 +1545,7 @@ fun ProfilScreen(
                                     .height(48.dp)
                                     .testTag("btn_profil_sign_out")
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Text("Keluar dari Akun", modifier = Modifier.padding(start = 8.dp))
                             }
                         }
@@ -1560,7 +1565,7 @@ fun ProfilScreen(
                                 .height(48.dp)
                                 .testTag("btn_profil_delete_account")
                         ) {
-                            Icon(Icons.Filled.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
                             Text(
                                 text = if (uiState.isOfflineMode) "Hapus Profil Offline & Data Lokal" else "Hapus Akun & Data",
                                 fontWeight = FontWeight.Bold,

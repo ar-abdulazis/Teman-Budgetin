@@ -21,23 +21,23 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.FamilyRestroom
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Science
-import androidx.compose.material.icons.filled.ShoppingBag
-import androidx.compose.material.icons.filled.Summarize
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.FamilyRestroom
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.Summarize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -258,7 +258,7 @@ fun LainnyaScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("btn_lainnya_buka_profil")
                             ) {
-                                Icon(Icons.Filled.AccountCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Outlined.AccountCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Text("Buka Profil", modifier = Modifier.padding(start = 6.dp))
                             }
                             if (uiState.isOfflineMode) {
@@ -279,7 +279,7 @@ fun LainnyaScreen(
                                         .heightIn(min = 48.dp)
                                         .testTag("btn_sign_out")
                                 ) {
-                                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Text("Keluar", modifier = Modifier.padding(start = 6.dp))
                                 }
                             }
@@ -317,7 +317,7 @@ fun LainnyaScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Filled.CreditCard, contentDescription = null, tint = finColors.expense)
+                                    Icon(Icons.Outlined.CreditCard, contentDescription = null, tint = finColors.expense)
                                     Column {
                                         Text("Tracking Utang & Cicilan", style = MaterialTheme.typography.titleSmall)
                                         Text(
@@ -331,7 +331,7 @@ fun LainnyaScreen(
                                         )
                                     }
                                 }
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
                             }
                         }
 
@@ -354,7 +354,7 @@ fun LainnyaScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Filled.ShoppingBag, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Outlined.ShoppingBag, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     Column {
                                         Text("Daftar Belanja (Harian/Mingguan/Bulanan)", style = MaterialTheme.typography.titleSmall)
                                         Text(
@@ -368,7 +368,7 @@ fun LainnyaScreen(
                                         )
                                     }
                                 }
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
                             }
                         }
 
@@ -391,7 +391,7 @@ fun LainnyaScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Filled.Analytics, contentDescription = null, tint = finColors.info)
+                                    Icon(Icons.Outlined.Analytics, contentDescription = null, tint = finColors.info)
                                     Column {
                                         Text("Analisis Berbasis Aturan", style = MaterialTheme.typography.titleSmall)
                                         Text(
@@ -401,7 +401,7 @@ fun LainnyaScreen(
                                         )
                                     }
                                 }
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
                             }
                         }
 
@@ -424,7 +424,7 @@ fun LainnyaScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Filled.Summarize, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Outlined.Summarize, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     Column {
                                         Text("Laporan Keuangan & Ekspor", style = MaterialTheme.typography.titleSmall)
                                         Text(
@@ -434,7 +434,7 @@ fun LainnyaScreen(
                                         )
                                     }
                                 }
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
                             }
                         }
 
@@ -457,7 +457,7 @@ fun LainnyaScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Filled.FamilyRestroom, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Outlined.FamilyRestroom, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     Column {
                                         Text("Ruang Keluarga & Berbagi Selektif", style = MaterialTheme.typography.titleSmall)
                                         Text(
@@ -471,7 +471,7 @@ fun LainnyaScreen(
                                         )
                                     }
                                 }
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
                             }
                         }
 
@@ -494,7 +494,7 @@ fun LainnyaScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Filled.Category, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Outlined.Category, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     Column {
                                         Text("Kelola Kategori Pemasukan & Pengeluaran", style = MaterialTheme.typography.titleSmall)
                                         Text(
@@ -504,7 +504,7 @@ fun LainnyaScreen(
                                         )
                                     }
                                 }
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
                             }
                         }
 
@@ -527,7 +527,7 @@ fun LainnyaScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Filled.Inventory2, contentDescription = null, tint = finColors.income)
+                                    Icon(Icons.Outlined.Inventory2, contentDescription = null, tint = finColors.income)
                                     Column {
                                         Text("Aset & Inventaris Keluarga", style = MaterialTheme.typography.titleSmall)
                                         Text(
@@ -541,7 +541,7 @@ fun LainnyaScreen(
                                         )
                                     }
                                 }
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
                             }
                         }
                     }
@@ -563,7 +563,7 @@ fun LainnyaScreen(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Science,
+                                    imageVector = Icons.Outlined.Science,
                                     contentDescription = null,
                                     tint = if (uiState.isDemoMode) finColors.warning else MaterialTheme.colorScheme.primary
                                 )
@@ -600,7 +600,7 @@ fun LainnyaScreen(
                                     .height(48.dp)
                                     .testTag("btn_reset_demo_data")
                             ) {
-                                Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Text("Muat Ulang Data Contoh Demo", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp))
                             }
                         } else {
@@ -613,7 +613,7 @@ fun LainnyaScreen(
                                     .height(48.dp)
                                     .testTag("btn_clear_local_data")
                             ) {
-                                Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Text(
                                     text = if (uiState.isOfflineMode) "Hapus Semua Catatan Lokal" else "Hapus Semua Catatan Cloud",
                                     style = MaterialTheme.typography.labelLarge,
@@ -633,7 +633,7 @@ fun LainnyaScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Filled.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Outlined.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Text("Tema Tampilan", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                         }
 
@@ -664,7 +664,7 @@ fun LainnyaScreen(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     if (isSelected) {
-                                        Icon(Icons.Filled.Check, contentDescription = "Dipilih", tint = MaterialTheme.colorScheme.primary)
+                                        Icon(Icons.Outlined.Check, contentDescription = "Dipilih", tint = MaterialTheme.colorScheme.primary)
                                     }
                                 }
                             }
@@ -681,7 +681,7 @@ fun LainnyaScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Column {
                                 Text(
                                     text = if (uiState.isDemoMode) "Akun Contoh (Mode Demo)" else "Akun Pencatatan Lokal",
@@ -731,7 +731,7 @@ fun LainnyaScreen(
                         verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Filled.Info, contentDescription = null, tint = finColors.info, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Outlined.Info, contentDescription = null, tint = finColors.info, modifier = Modifier.size(20.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Tentang Teman Budgetin", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                             Text(

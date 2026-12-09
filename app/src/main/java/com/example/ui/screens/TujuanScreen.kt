@@ -26,13 +26,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Savings
-import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -81,6 +81,7 @@ import com.example.ui.components.SoftNeumorphicCard
 import com.example.ui.components.SoftNeumorphicInset
 import com.example.ui.components.matchesDateFilter
 import com.example.ui.theme.LocalFinanceColors
+import com.example.ui.theme.TabularAmountLarge
 import com.example.viewmodel.MainUiState
 import java.util.Locale
 
@@ -268,7 +269,7 @@ fun TujuanScreen(
                     }
                     if (hasOptionalDate) {
                         OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                            Icon(Icons.Filled.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Outlined.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
                             Text("Tanggal: ${DateUtils.formatShortDate(selectedDateEpochDay)}", modifier = Modifier.padding(start = 8.dp))
                         }
                     }
@@ -492,7 +493,7 @@ fun TujuanScreen(
                         ),
                         modifier = Modifier.height(48.dp).testTag("btn_add_goal")
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text("Tambah", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 4.dp))
                     }
                 }
@@ -570,7 +571,7 @@ fun TujuanScreen(
                     SoftNeumorphicCard(modifier = Modifier.fillMaxWidth()) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Total Saldo Terkumpul (${filteredGoals.size} target)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(RupiahFormatter.format(totalCollected), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = finColors.income)
+                            Text(RupiahFormatter.format(totalCollected), style = TabularAmountLarge, color = finColors.income)
                             LinearProgressIndicator(
                                 progress = { overallRatio },
                                 modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)),
@@ -600,7 +601,7 @@ fun TujuanScreen(
                                         modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(Icons.Filled.Flag, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        Icon(Icons.Outlined.Flag, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     }
                                     Column {
                                         Text(item.goal.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
@@ -610,10 +611,10 @@ fun TujuanScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(String.format(Locale.US, "%.0f%%", item.progressRatio * 100f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                     IconButton(onClick = { openEditGoal(item) }, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
-                                        Icon(Icons.Filled.Edit, contentDescription = "Edit target", modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Outlined.Edit, contentDescription = "Edit target", modifier = Modifier.size(18.dp))
                                     }
                                     IconButton(onClick = { pendingDeleteGoal = item }, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
-                                        Icon(Icons.Filled.DeleteOutline, contentDescription = "Hapus target", modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Hapus target", modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
@@ -640,7 +641,7 @@ fun TujuanScreen(
                             SoftNeumorphicInset(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Icon(Icons.Filled.Schedule, contentDescription = null, tint = finColors.info, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Outlined.Schedule, contentDescription = null, tint = finColors.info, modifier = Modifier.size(16.dp))
                                         Text(
                                             text = if (item.monthlyEstimateRupiah != null) "Estimasi: ${RupiahFormatter.format(item.monthlyEstimateRupiah)}/bln" else "Tanpa batas tanggal target",
                                             style = MaterialTheme.typography.bodySmall,
@@ -663,7 +664,7 @@ fun TujuanScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("btn_add_contrib_${item.goal.id}")
                             ) {
-                                Icon(Icons.Filled.Savings, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.Savings, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Text("Tambah Setoran", modifier = Modifier.padding(start = 6.dp))
                             }
                         }

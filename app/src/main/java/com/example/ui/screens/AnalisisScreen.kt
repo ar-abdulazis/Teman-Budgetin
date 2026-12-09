@@ -25,10 +25,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -166,7 +166,7 @@ fun AnalisisScreen(
                             .testTag("btn_back_analisis")
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                             contentDescription = "Kembali"
                         )
                     }
@@ -254,7 +254,7 @@ fun AnalisisScreen(
                             ) {
                                 if (filter == TimeFilter.CUSTOM) {
                                     Icon(
-                                        imageVector = Icons.Filled.DateRange,
+                                        imageVector = Icons.Outlined.DateRange,
                                         contentDescription = null,
                                         tint = if (isSelected) MaterialTheme.colorScheme.onPrimary
                                         else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -283,7 +283,7 @@ fun AnalisisScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Info,
+                                imageVector = Icons.Outlined.Info,
                                 contentDescription = null,
                                 tint = finColors.info,
                                 modifier = Modifier.size(18.dp)
@@ -354,7 +354,7 @@ fun AnalisisScreen(
                                 verticalAlignment = Alignment.Top
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Warning,
+                                    imageVector = Icons.Outlined.WarningAmber,
                                     contentDescription = null,
                                     tint = finColors.warning,
                                     modifier = Modifier.size(16.dp)

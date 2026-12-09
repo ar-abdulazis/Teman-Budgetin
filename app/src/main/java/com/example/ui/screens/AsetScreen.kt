@@ -27,12 +27,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -81,6 +81,7 @@ import com.example.ui.components.SoftNeumorphicCard
 import com.example.ui.components.SoftNeumorphicInset
 import com.example.ui.components.matchesDateFilter
 import com.example.ui.theme.LocalFinanceColors
+import com.example.ui.theme.TabularAmountLarge
 import com.example.viewmodel.MainUiState
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -282,7 +283,7 @@ fun AsetScreen(
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                         ) {
-                            Icon(Icons.Filled.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Outlined.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
                             Text(
                                 text = "Tanggal: ${DateUtils.formatShortDate(purchaseEpochDay)}",
                                 modifier = Modifier.padding(start = 8.dp)
@@ -378,7 +379,7 @@ fun AsetScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 },
                 actions = {
@@ -386,7 +387,7 @@ fun AsetScreen(
                         onClick = { openAdd() },
                         modifier = Modifier.size(48.dp).testTag("btn_add_asset")
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = "Tambah aset")
+                        Icon(Icons.Outlined.Add, contentDescription = "Tambah aset")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -518,7 +519,7 @@ fun AsetScreen(
                                 )
                                 Text(
                                     text = RupiahFormatter.format(totalCurrentValue),
-                                    style = MaterialTheme.typography.headlineMedium,
+                                    style = TabularAmountLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = finColors.income
                                 )
@@ -556,7 +557,7 @@ fun AsetScreen(
                                                 .background(MaterialTheme.colorScheme.primaryContainer),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(Icons.Filled.Inventory2, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                            Icon(Icons.Outlined.Inventory2, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                         }
                                         Column {
                                             Text(asset.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
@@ -572,13 +573,13 @@ fun AsetScreen(
                                             onClick = { openEdit(asset) },
                                             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                         ) {
-                                            Icon(Icons.Filled.Edit, contentDescription = "Edit aset", modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Outlined.Edit, contentDescription = "Edit aset", modifier = Modifier.size(18.dp))
                                         }
                                         IconButton(
                                             onClick = { pendingDeleteAsset = asset },
                                             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                         ) {
-                                            Icon(Icons.Filled.DeleteOutline, contentDescription = "Hapus aset", modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Outlined.DeleteOutline, contentDescription = "Hapus aset", modifier = Modifier.size(18.dp))
                                         }
                                     }
                                 }

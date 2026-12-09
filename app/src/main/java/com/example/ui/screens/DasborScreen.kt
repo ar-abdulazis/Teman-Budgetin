@@ -24,12 +24,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Summarize
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Summarize
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -235,7 +235,7 @@ fun DasborScreen(
                                 .testTag("btn_refresh_dashboard")
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Refresh,
+                                imageVector = Icons.Outlined.Refresh,
                                 contentDescription = "Muat ulang tampilan dasbor",
                                 tint = MaterialTheme.colorScheme.onBackground
                             )
@@ -247,7 +247,7 @@ fun DasborScreen(
                                 .testTag("btn_toggle_theme")
                         ) {
                             Icon(
-                                imageVector = if (isDarkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                                imageVector = if (isDarkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
                                 contentDescription = stringResource(R.string.cd_theme_toggle),
                                 tint = MaterialTheme.colorScheme.onBackground
                             )
@@ -324,7 +324,7 @@ fun DasborScreen(
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Summarize,
+                                imageVector = Icons.Outlined.Summarize,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary
                             )
@@ -342,7 +342,7 @@ fun DasborScreen(
                             }
                         }
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                             contentDescription = "Buka laporan keuangan",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -519,7 +519,7 @@ private fun TimeFilterBar(
                 ) {
                     if (filter == TimeFilter.CUSTOM) {
                         Icon(
-                            imageVector = Icons.Filled.DateRange,
+                            imageVector = Icons.Outlined.DateRange,
                             contentDescription = null,
                             tint = if (isSelected) MaterialTheme.colorScheme.onPrimary
                             else MaterialTheme.colorScheme.onSurfaceVariant,

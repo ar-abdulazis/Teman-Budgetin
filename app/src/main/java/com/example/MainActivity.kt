@@ -19,16 +19,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -130,31 +126,31 @@ private val mainTabs = listOf(
     MainNavTab(
         route = ROUTE_DASBOR,
         label = "Dasbor",
-        selectedIcon = Icons.Filled.Dashboard,
+        selectedIcon = Icons.Outlined.Dashboard,
         unselectedIcon = Icons.Outlined.Dashboard
     ),
     MainNavTab(
         route = ROUTE_TRANSAKSI,
         label = "Transaksi",
-        selectedIcon = Icons.AutoMirrored.Filled.ReceiptLong,
+        selectedIcon = Icons.AutoMirrored.Outlined.ReceiptLong,
         unselectedIcon = Icons.AutoMirrored.Outlined.ReceiptLong
     ),
     MainNavTab(
         route = ROUTE_ANGGARAN,
         label = "Anggaran",
-        selectedIcon = Icons.Filled.AccountBalanceWallet,
+        selectedIcon = Icons.Outlined.AccountBalanceWallet,
         unselectedIcon = Icons.Outlined.AccountBalanceWallet
     ),
     MainNavTab(
         route = ROUTE_TUJUAN,
         label = "Tujuan",
-        selectedIcon = Icons.Filled.Flag,
+        selectedIcon = Icons.Outlined.Flag,
         unselectedIcon = Icons.Outlined.Flag
     ),
     MainNavTab(
         route = ROUTE_LAINNYA,
         label = "Lainnya",
-        selectedIcon = Icons.Filled.MoreHoriz,
+        selectedIcon = Icons.Outlined.MoreHoriz,
         unselectedIcon = Icons.Outlined.MoreHoriz
     )
 )
@@ -480,33 +476,39 @@ fun TemanBudgetinApp(
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 if (!useNavRail && !isSubScreen) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 4.dp,
-                        modifier = Modifier.testTag("main_bottom_nav")
-                    ) {
-                        mainTabs.forEach { tab ->
-                            val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateToTab(tab.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = tab.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                modifier = Modifier.testTag("nav_tab_${tab.route}")
-                            )
+                    androidx.compose.foundation.layout.Column {
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+                        )
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 0.dp,
+                            modifier = Modifier.testTag("main_bottom_nav")
+                        ) {
+                            mainTabs.forEach { tab ->
+                                val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { navigateToTab(tab.route) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = tab.label
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = tab.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("nav_tab_${tab.route}")
+                                )
+                            }
                         }
                     }
                 }
