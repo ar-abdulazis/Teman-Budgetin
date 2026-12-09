@@ -256,9 +256,44 @@ class SyncAndConflictLogicTest {
     }
 
     @Test
-    fun `room database preserves version 4 and non-destructive migrations`() {
+    fun `room database preserves version 5 and non-destructive migrations`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = TemanBudgetinDatabase.getInstance(context)
-        assertEquals(4, db.openHelper.readableDatabase.version)
+        assertEquals(5, db.openHelper.readableDatabase.version)
+    }
+
+    @Test
+    fun `pending delete and unknown metadata status never report as synced`() {
+        val syncMeta = listOf(
+            SyncMetadataEntity(
+                entityKey = SyncMetadataEntity.key(SyncEntityType.TRANSACTION, "tx_del_1"),
+                entityType = SyncEntityType.TRANSACTION,
+                entityId = "tx_del_1",
+                ownerProfileId = "uid_1",
+                syncStatus = "PENDING_DELETE",
+                updatedAtMillis = 500L,
+                lastSyncedAtMillis = null
+            )
+        )
+        val items = OfflineSyncHelper.buildSyncStatusItems(
+            transactions = emptyList(),
+            budgets = emptyList(),
+            debts = emptyList(),
+            debtPayments = emptyList(),
+            goals = emptyList(),
+            goalContributions = emptyList(),
+            shoppingItems = emptyList(),
+            assets = emptyList(),
+            categories = SampleFinanceData.defaultCategories,
+            syncMetadataList = syncMeta,
+            currentProfileId = "uid_1",
+            isOfflineMode = false,
+            isDemoMode = false,
+            conflicts = emptyMap(),
+            failureReasons = emptyMap()
+        )
+        assertEquals(1, items.size)
+        assertEquals(SyncStateStatus.PENDING_SYNC, items[0].status)
+        assertTrue(items[0].canRetry)
     }
 }

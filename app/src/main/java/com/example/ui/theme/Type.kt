@@ -8,15 +8,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
-// Editorial retro-vintage serif — used ONLY for section & screen titles
-val FrauncesFamily = FontFamily(
-    Font(R.font.fraunces, FontWeight.Normal),
-    Font(R.font.fraunces, FontWeight.Medium),
-    Font(R.font.fraunces, FontWeight.SemiBold),
-    Font(R.font.fraunces, FontWeight.Bold)
-)
-
-// Clean humanist sans-serif — used for body copy, forms, navigation, captions, and ALL numbers
+// Clean modern fintech sans-serif — Plus Jakarta Sans across hierarchy with tabular numerals
 val PlusJakartaSansFamily = FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Normal),
     Font(R.font.plus_jakarta_sans, FontWeight.Medium),
@@ -30,16 +22,16 @@ val TabularAmountDisplay = TextStyle(
     fontWeight = FontWeight.Bold,
     fontSize = 28.sp,
     lineHeight = 34.sp,
-    letterSpacing = (-0.4).sp,
+    letterSpacing = (-0.5).sp,
     fontFeatureSettings = "tnum"
 )
 
 val TabularAmountLarge = TextStyle(
     fontFamily = PlusJakartaSansFamily,
     fontWeight = FontWeight.Bold,
-    fontSize = 23.sp,
-    lineHeight = 30.sp,
-    letterSpacing = (-0.25).sp,
+    fontSize = 22.sp,
+    lineHeight = 28.sp,
+    letterSpacing = (-0.3).sp,
     fontFeatureSettings = "tnum"
 )
 
@@ -48,7 +40,7 @@ val TabularAmountMedium = TextStyle(
     fontWeight = FontWeight.Bold,
     fontSize = 18.sp,
     lineHeight = 24.sp,
-    letterSpacing = (-0.15).sp,
+    letterSpacing = (-0.2).sp,
     fontFeatureSettings = "tnum"
 )
 
@@ -62,31 +54,32 @@ val TabularAmountSmall = TextStyle(
 
 val AppTypography = Typography(
     displaySmall = TextStyle(
-        fontFamily = FrauncesFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 30.sp,
-        lineHeight = 36.sp,
-        letterSpacing = (-0.3).sp
+        fontFamily = PlusJakartaSansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        letterSpacing = (-0.5).sp
     ),
     headlineMedium = TextStyle(
-        fontFamily = FrauncesFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 24.sp,
-        lineHeight = 31.sp,
-        letterSpacing = (-0.2).sp
+        fontFamily = PlusJakartaSansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.3).sp
     ),
     headlineSmall = TextStyle(
-        fontFamily = FrauncesFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 27.sp,
-        letterSpacing = (-0.1).sp
+        fontFamily = PlusJakartaSansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 19.sp,
+        lineHeight = 25.sp,
+        letterSpacing = (-0.2).sp
     ),
     titleLarge = TextStyle(
-        fontFamily = FrauncesFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = PlusJakartaSansFamily,
+        fontWeight = FontWeight.Bold,
         fontSize = 18.sp,
-        lineHeight = 24.sp
+        lineHeight = 24.sp,
+        letterSpacing = (-0.15).sp
     ),
     titleMedium = TextStyle(
         fontFamily = PlusJakartaSansFamily,

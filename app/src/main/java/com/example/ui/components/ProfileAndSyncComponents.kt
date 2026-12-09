@@ -190,6 +190,152 @@ fun ProfileAvatarView(
 }
 
 @Composable
+fun CompactDemoModeBadgeButton(
+    isDemoMode: Boolean,
+    isOfflineMode: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val finColors = LocalFinanceColors.current
+    val bgColor = when {
+        isDemoMode -> finColors.warningContainer
+        isOfflineMode -> MaterialTheme.colorScheme.surfaceVariant
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val fgColor = when {
+        isDemoMode -> finColors.warning
+        isOfflineMode -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val borderColor = if (isDemoMode) fgColor.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline
+    val desc = when {
+        isDemoMode -> "Mode Demo aktif. Ketuk untuk detail mode dan sinkronisasi."
+        isOfflineMode -> "Mode Offline perangkat aktif. Ketuk untuk detail mode dan sinkronisasi."
+        else -> "Mode Data Akun aktif. Ketuk untuk detail mode dan sinkronisasi."
+    }
+
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = desc }
+            .testTag("compact_demo_badge"),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(bgColor)
+                .border(1.dp, borderColor, RoundedCornerShape(10.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = if (isDemoMode) Icons.Outlined.Science else Icons.Outlined.PhoneAndroid,
+                contentDescription = null,
+                tint = fgColor,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = "D",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = fgColor
+            )
+        }
+    }
+}
+
+@Composable
+fun CompactSyncBadgeButton(
+    status: SyncStateStatus,
+    pendingCount: Int = 0,
+    failedCount: Int = 0,
+    conflictCount: Int = 0,
+    isOfflineMode: Boolean = false,
+    isDeviceOnline: Boolean = true,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val finColors = LocalFinanceColors.current
+    val effectiveStatus = when {
+        conflictCount > 0 -> SyncStateStatus.CONFLICT
+        failedCount > 0 && status != SyncStateStatus.DEMO -> SyncStateStatus.FAILED
+        pendingCount > 0 && status != SyncStateStatus.DEMO -> SyncStateStatus.PENDING_SYNC
+        else -> status
+    }
+
+    val (bgColor, fgColor, icon) = when {
+        isOfflineMode -> Triple(
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            Icons.Outlined.CloudOff
+        )
+        effectiveStatus == SyncStateStatus.CONFLICT || effectiveStatus == SyncStateStatus.FAILED -> Triple(
+            finColors.expenseContainer,
+            finColors.expense,
+            Icons.Outlined.SyncProblem
+        )
+        effectiveStatus == SyncStateStatus.PENDING_SYNC || !isDeviceOnline -> Triple(
+            finColors.warningContainer,
+            finColors.warning,
+            Icons.Outlined.CloudSync
+        )
+        effectiveStatus == SyncStateStatus.DEMO -> Triple(
+            finColors.warningContainer,
+            finColors.warning,
+            Icons.Outlined.CloudSync
+        )
+        effectiveStatus == SyncStateStatus.SYNCED -> Triple(
+            finColors.incomeContainer,
+            finColors.income,
+            Icons.Outlined.CloudDone
+        )
+        else -> Triple(
+            finColors.infoContainer,
+            finColors.info,
+            Icons.Outlined.CloudSync
+        )
+    }
+    val desc = "Status sinkronisasi: ${effectiveStatus.label}. Ketuk untuk membuka pusat mode dan sinkronisasi."
+
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = desc }
+            .testTag("compact_sync_badge"),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(bgColor)
+                .border(1.dp, fgColor.copy(alpha = 0.38f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = fgColor,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = "S",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = fgColor
+            )
+        }
+    }
+}
+
+@Composable
 fun SyncStatusPill(
     status: SyncStateStatus,
     pendingCount: Int = 0,
@@ -325,204 +471,222 @@ fun SyncStatusCenterSheet(
         sheetState = sheetState,
         modifier = Modifier.testTag("sync_status_center_sheet")
     ) {
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
+                .heightIn(max = 560.dp)
+                .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Detail Status Sinkronisasi",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = when {
-                            isDemoMode -> "Mode Demo tidak disinkronkan ke cloud."
-                            isOfflineMode -> "Profil Offline Lokal • Semua data hanya di perangkat ini."
-                            !isDeviceOnline -> "Perangkat offline • Perubahan menunggu koneksi internet."
-                            profile.lastSyncedAtMillis != null ->
-                                "Terakhir tersinkron: ${timeFormatter.format(Date(profile.lastSyncedAtMillis))}"
-                            else -> "Belum ada sinkronisasi cloud tercatat."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "Detail Status Sinkronisasi",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = when {
+                                isDemoMode -> "Mode Demo tidak disinkronkan ke cloud."
+                                isOfflineMode -> "Profil Offline Lokal • Semua data hanya di perangkat ini."
+                                !isDeviceOnline -> "Perangkat offline • Perubahan menunggu koneksi internet."
+                                profile.syncStatus == SyncStateStatus.UNCERTAIN ->
+                                    "Status sinkronisasi belum dapat dipastikan. Lakukan sinkronisasi manual saat terhubung."
+                                profile.lastSyncedAtMillis != null ->
+                                    "Terakhir tersinkron: ${timeFormatter.format(Date(profile.lastSyncedAtMillis))}"
+                                else -> "Belum ada sinkronisasi cloud tercatat."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    SyncStatusPill(
+                        status = profile.syncStatus,
+                        pendingCount = profile.pendingSyncCount,
+                        failedCount = profile.failedCount,
+                        conflictCount = profile.conflictCount
                     )
                 }
-                SyncStatusPill(
-                    status = profile.syncStatus,
-                    pendingCount = profile.pendingSyncCount,
-                    failedCount = profile.failedCount,
-                    conflictCount = profile.conflictCount
-                )
             }
 
             // Summary counts (using icon + text labels)
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SyncFilterChip(
-                    label = "Semua (${items.size})",
-                    selected = selectedFilter == null,
-                    onClick = { selectedFilter = null },
-                    testTag = "sync_filter_all"
-                )
-                if (profile.conflictCount > 0) {
-                    SyncFilterChip(
-                        label = "Perlu penyesuaian (${profile.conflictCount})",
-                        selected = selectedFilter == SyncStateStatus.CONFLICT,
-                        onClick = { selectedFilter = SyncStateStatus.CONFLICT },
-                        testTag = "sync_filter_conflict"
-                    )
-                }
-                if (profile.failedCount > 0) {
-                    SyncFilterChip(
-                        label = "Gagal (${profile.failedCount})",
-                        selected = selectedFilter == SyncStateStatus.FAILED,
-                        onClick = { selectedFilter = SyncStateStatus.FAILED },
-                        testTag = "sync_filter_failed"
-                    )
-                }
-                if (profile.pendingSyncCount > 0) {
-                    SyncFilterChip(
-                        label = "Menunggu (${profile.pendingSyncCount})",
-                        selected = selectedFilter == SyncStateStatus.PENDING_SYNC,
-                        onClick = { selectedFilter = SyncStateStatus.PENDING_SYNC },
-                        testTag = "sync_filter_pending"
-                    )
-                }
-                if (profile.deviceOnlyCount > 0) {
-                    SyncFilterChip(
-                        label = "Di perangkat (${profile.deviceOnlyCount})",
-                        selected = selectedFilter == SyncStateStatus.DEVICE_ONLY,
-                        onClick = { selectedFilter = SyncStateStatus.DEVICE_ONLY },
-                        testTag = "sync_filter_device"
-                    )
-                }
-                if (profile.syncedCount > 0) {
-                    SyncFilterChip(
-                        label = "Tersinkron (${profile.syncedCount})",
-                        selected = selectedFilter == SyncStateStatus.SYNCED,
-                        onClick = { selectedFilter = SyncStateStatus.SYNCED },
-                        testTag = "sync_filter_synced"
-                    )
-                }
-            }
-
-            if (profile.lastSafetyBackupLabel != null) {
-                SoftNeumorphicInset(
+            item {
+                val uncertainCount = remember(items) { items.count { it.status == SyncStateStatus.UNCERTAIN } }
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 12.dp,
-                    contentPadding = PaddingValues(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Outlined.Shield, contentDescription = null, tint = finColors.income, modifier = Modifier.size(18.dp))
-                        Text(
-                            text = "Cadangan keamanan lokal otomatis terakhir: ${profile.lastSafetyBackupLabel}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                    SyncFilterChip(
+                        label = "Semua (${items.size})",
+                        selected = selectedFilter == null,
+                        onClick = { selectedFilter = null },
+                        testTag = "sync_filter_all"
+                    )
+                    if (profile.conflictCount > 0) {
+                        SyncFilterChip(
+                            label = "Perlu penyesuaian (${profile.conflictCount})",
+                            selected = selectedFilter == SyncStateStatus.CONFLICT,
+                            onClick = { selectedFilter = SyncStateStatus.CONFLICT },
+                            testTag = "sync_filter_conflict"
+                        )
+                    }
+                    if (profile.failedCount > 0) {
+                        SyncFilterChip(
+                            label = "Gagal (${profile.failedCount})",
+                            selected = selectedFilter == SyncStateStatus.FAILED,
+                            onClick = { selectedFilter = SyncStateStatus.FAILED },
+                            testTag = "sync_filter_failed"
+                        )
+                    }
+                    if (profile.pendingSyncCount > 0) {
+                        SyncFilterChip(
+                            label = "Menunggu (${profile.pendingSyncCount})",
+                            selected = selectedFilter == SyncStateStatus.PENDING_SYNC,
+                            onClick = { selectedFilter = SyncStateStatus.PENDING_SYNC },
+                            testTag = "sync_filter_pending"
+                        )
+                    }
+                    if (uncertainCount > 0) {
+                        SyncFilterChip(
+                            label = "Belum pasti ($uncertainCount)",
+                            selected = selectedFilter == SyncStateStatus.UNCERTAIN,
+                            onClick = { selectedFilter = SyncStateStatus.UNCERTAIN },
+                            testTag = "sync_filter_uncertain"
+                        )
+                    }
+                    if (profile.deviceOnlyCount > 0) {
+                        SyncFilterChip(
+                            label = "Di perangkat (${profile.deviceOnlyCount})",
+                            selected = selectedFilter == SyncStateStatus.DEVICE_ONLY,
+                            onClick = { selectedFilter = SyncStateStatus.DEVICE_ONLY },
+                            testTag = "sync_filter_device"
+                        )
+                    }
+                    if (profile.syncedCount > 0) {
+                        SyncFilterChip(
+                            label = "Tersinkron (${profile.syncedCount})",
+                            selected = selectedFilter == SyncStateStatus.SYNCED,
+                            onClick = { selectedFilter = SyncStateStatus.SYNCED },
+                            testTag = "sync_filter_synced"
                         )
                     }
                 }
             }
 
-            if (!isDemoMode) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (isOfflineMode) {
-                        Button(
-                            onClick = {
-                                onDismiss()
-                                onOpenAuth()
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("btn_sync_sheet_auth")
+            if (profile.lastSafetyBackupLabel != null) {
+                item {
+                    SoftNeumorphicInset(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 12.dp,
+                        contentPadding = PaddingValues(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Masuk / Hubungkan Akun Cloud")
-                        }
-                    } else {
-                        Button(
-                            onClick = onRetryAll,
-                            enabled = !isSyncingNow && isDeviceOnline,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("btn_sync_sheet_retry_all")
-                        ) {
-                            if (isSyncingNow) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                            } else {
-                                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                            }
+                            Icon(Icons.Outlined.Shield, contentDescription = null, tint = finColors.income, modifier = Modifier.size(18.dp))
                             Text(
-                                text = when {
-                                    isSyncingNow -> "Menyinkronkan..."
-                                    !isDeviceOnline -> "Menunggu Koneksi Internet"
-                                    profile.failedCount > 0 -> "Coba Lagi Semua"
-                                    else -> "Sinkronkan Sekarang"
-                                },
-                                modifier = Modifier.padding(start = 6.dp)
+                                text = "Cadangan keamanan lokal otomatis terakhir: ${profile.lastSafetyBackupLabel}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
-                        }
-                    }
-                    if (conflicts.isNotEmpty()) {
-                        OutlinedButton(
-                            onClick = { onOpenConflict(conflicts.first()) },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("btn_sync_sheet_open_conflict")
-                        ) {
-                            Text("Tinjau (${conflicts.size})")
                         }
                     }
                 }
             }
 
-            HorizontalDivider()
+            if (!isDemoMode) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (isOfflineMode) {
+                            Button(
+                                onClick = {
+                                    onDismiss()
+                                    onOpenAuth()
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("btn_sync_sheet_auth")
+                            ) {
+                                Text("Masuk / Hubungkan Akun Cloud")
+                            }
+                        } else {
+                            Button(
+                                onClick = onRetryAll,
+                                enabled = !isSyncingNow && isDeviceOnline,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("btn_sync_sheet_retry_all")
+                            ) {
+                                if (isSyncingNow) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                } else {
+                                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                                Text(
+                                    text = when {
+                                        isSyncingNow -> "Menyinkronkan..."
+                                        !isDeviceOnline -> "Menunggu Koneksi Internet"
+                                        profile.failedCount > 0 -> "Coba Lagi Semua"
+                                        else -> "Sinkronkan Sekarang"
+                                    },
+                                    modifier = Modifier.padding(start = 6.dp)
+                                )
+                            }
+                        }
+                        if (conflicts.isNotEmpty()) {
+                            OutlinedButton(
+                                onClick = { onOpenConflict(conflicts.first()) },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("btn_sync_sheet_open_conflict")
+                            ) {
+                                Text("Tinjau (${conflicts.size})")
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+            }
 
             if (filteredItems.isEmpty()) {
-                SoftNeumorphicInset(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 12.dp,
-                    contentPadding = PaddingValues(14.dp)
-                ) {
-                    Text(
-                        text = if (isDemoMode) {
-                            "Anda sedang melihat Mode Demo. Data contoh tidak diunggah ke cloud."
-                        } else {
-                            "Tidak ada catatan pada filter status ini."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                item {
+                    SoftNeumorphicInset(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 12.dp,
+                        contentPadding = PaddingValues(14.dp)
+                    ) {
+                        Text(
+                            text = if (isDemoMode) {
+                                "Anda sedang melihat Mode Demo. Data contoh tidak diunggah ke cloud."
+                            } else {
+                                "Tidak ada catatan pada filter status ini."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(filteredItems, key = { it.entityKey }) { item ->
+                items(filteredItems, key = { it.entityKey }) { item ->
                         SoftNeumorphicInset(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -576,7 +740,10 @@ fun SyncStatusCenterSheet(
                                     if (matchingConflict != null) {
                                         Button(
                                             onClick = { onOpenConflict(matchingConflict) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = finColors.expense),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = finColors.expense,
+                                                contentColor = MaterialTheme.colorScheme.onError
+                                            ),
                                             shape = RoundedCornerShape(10.dp),
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -606,7 +773,6 @@ fun SyncStatusCenterSheet(
                             }
                         }
                     }
-                }
             }
         }
     }
@@ -806,7 +972,10 @@ fun SyncConflictResolutionDialog(
                                 )
                                 Button(
                                     onClick = { onResolve(confirmAction) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = finColors.expense),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = finColors.expense,
+                                        contentColor = MaterialTheme.colorScheme.onError
+                                    ),
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()

@@ -11,6 +11,8 @@ import com.example.model.GoalItem
 import com.example.model.ResetLogItem
 import com.example.model.ShoppingItem
 import com.example.model.Transaction
+import com.example.model.Wallet
+import com.example.model.WalletTransfer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -26,7 +28,9 @@ class FinanceRepository(
     private val assetDao: AssetDao? = null,
     private val resetLogDao: ResetLogDao? = null,
     private val syncMetadataDao: SyncMetadataDao? = null,
-    private val localProfileDao: LocalProfileDao? = null
+    private val localProfileDao: LocalProfileDao? = null,
+    private val walletDao: WalletDao? = null,
+    private val walletTransferDao: WalletTransferDao? = null
 ) {
     constructor(db: TemanBudgetinDatabase) : this(
         transactionDao = db.transactionDao(),
@@ -39,7 +43,9 @@ class FinanceRepository(
         assetDao = db.assetDao(),
         resetLogDao = db.resetLogDao(),
         syncMetadataDao = db.syncMetadataDao(),
-        localProfileDao = db.localProfileDao()
+        localProfileDao = db.localProfileDao(),
+        walletDao = db.walletDao(),
+        walletTransferDao = db.walletTransferDao()
     )
 
     val localTransactions: Flow<List<Transaction>> =
@@ -101,6 +107,20 @@ class FinanceRepository(
     val syncMetadataList: Flow<List<SyncMetadataEntity>> =
         syncMetadataDao?.observeAllSyncMetadata() ?: flowOf(emptyList())
 
+    val localWallets: Flow<List<Wallet>> =
+        walletDao?.observeAllWallets()?.map { entities ->
+            if (entities.isEmpty()) {
+                SampleFinanceData.defaultBuiltInWallets()
+            } else {
+                entities.map { it.toDomain() }
+            }
+        } ?: flowOf(SampleFinanceData.defaultBuiltInWallets())
+
+    val localWalletTransfers: Flow<List<WalletTransfer>> =
+        walletTransferDao?.observeAllTransfers()?.map { entities ->
+            entities.map { it.toDomain() }
+        } ?: flowOf(emptyList())
+
     fun observeLocalProfile(profileId: String): Flow<LocalAccountProfileEntity?> =
         localProfileDao?.observeProfile(profileId) ?: flowOf(null)
 
@@ -150,6 +170,39 @@ class FinanceRepository(
         categoryDao?.insertMissingCategories(
             SampleFinanceData.defaultCategories.map { CategoryEntity.fromDomain(it) }
         )
+    }
+
+    suspend fun ensureDefaultWalletsSeeded(referenceDay: Long) {
+        walletDao?.insertMissingWallets(
+            SampleFinanceData.defaultBuiltInWallets(referenceDay).map { WalletEntity.fromDomain(it) }
+        )
+    }
+
+    suspend fun upsertWallet(wallet: Wallet) {
+        walletDao?.upsertWallet(WalletEntity.fromDomain(wallet))
+    }
+
+    suspend fun setWalletArchived(walletId: String, archived: Boolean) {
+        walletDao?.updateArchivedState(walletId, archived, System.currentTimeMillis())
+    }
+
+    suspend fun upsertWalletTransfer(transfer: WalletTransfer) {
+        walletTransferDao?.upsertTransfer(WalletTransferEntity.fromDomain(transfer))
+    }
+
+    suspend fun deleteWalletTransfer(transferId: String) {
+        walletTransferDao?.deleteTransferById(transferId)
+    }
+
+    suspend fun allocateTransactionToWallet(txId: String, walletId: String) {
+        transactionDao.updateWalletAllocation(txId, walletId, WalletAllocationStatus.ALLOCATED)
+    }
+
+    suspend fun allocateTransactionsBatchToWallet(txIds: List<String>, walletId: String) {
+        if (txIds.isEmpty()) return
+        txIds.chunked(400).forEach { chunk ->
+            transactionDao.assignTransactionsToWallet(chunk, walletId, WalletAllocationStatus.ALLOCATED)
+        }
     }
 
     suspend fun upsertCategory(category: Category) {
@@ -309,5 +362,6 @@ class FinanceRepository(
         metadataDao?.deleteAllDebtMetadata()
         assetDao?.deleteAllAssets()
         resetLogDao?.deleteAllResetLogs()
+        walletTransferDao?.deleteAllTransfers()
     }
 }

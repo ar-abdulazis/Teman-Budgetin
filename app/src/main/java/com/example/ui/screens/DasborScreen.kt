@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,33 +49,32 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.calculation.DateUtils
+import com.example.data.SampleFinanceData
 import com.example.model.RecurringDueProposal
 import com.example.model.RuleAnalysisInsight
 import com.example.model.TimeFilter
 import com.example.model.Transaction
 import com.example.model.TransactionType
-import com.example.ui.components.BudgetSummaryDashboardCard
-import com.example.ui.components.CashFlowSummaryCard
+import com.example.ui.components.BudgetComparisonBarChartCard
 import com.example.ui.components.CloudFeedbackBanner
+import com.example.ui.components.CompactDemoModeBadgeButton
+import com.example.ui.components.CompactSyncBadgeButton
+import com.example.ui.components.ConciseActionSummaryCard
 import com.example.ui.components.DashboardLoadingSkeleton
-import com.example.ui.components.DataModeBanner
-import com.example.ui.components.DataSourceModePill
-import com.example.ui.components.DebtAndShoppingDashboardCard
 import com.example.ui.components.EmptyStateCard
-import com.example.ui.components.ExpenseDonutChartCard
-import com.example.ui.components.GoalsSummaryDashboardCard
-import com.example.ui.components.IncomeExpenseLineChartCard
+import com.example.ui.components.FintechTotalBalanceCard
 import com.example.ui.components.ProfileAvatarView
 import com.example.ui.components.QuickAddTransactionButtons
 import com.example.ui.components.RecurringApprovalBannerCard
-import com.example.ui.components.RuleAnalysisDashboardCard
+import com.example.ui.components.SelectableTrendChartCard
 import com.example.ui.components.SoftNeumorphicCard
 import com.example.ui.components.SoftNeumorphicInset
 import com.example.ui.components.SourceTransactionsBottomSheet
-import com.example.ui.components.SyncStatusPill
+import com.example.ui.components.WalletCardsCarouselSection
 import com.example.viewmodel.MainUiState
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -104,11 +102,23 @@ fun DasborScreen(
     onRetrySync: () -> Unit = {},
     onOpenTransaction: (Transaction) -> Unit,
     onDismissCloudMessages: () -> Unit = {},
+    onOpenWallets: (walletId: String?, openUnallocated: Boolean) -> Unit = { _, _ -> },
+    onOpenModeAndSync: () -> Unit = onOpenSyncCenter,
+    onOpenTransactions: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showCustomRangeDialog by remember { mutableStateOf(false) }
     var selectedInsightForSources by remember { mutableStateOf<RuleAnalysisInsight?>(null) }
     val txMap = remember(uiState.transactions) { uiState.transactions.associateBy { it.id } }
+    val categoryMap = remember(uiState.categories) {
+        (uiState.categories + SampleFinanceData.systemTransferCategories).associateBy { it.id }
+    }
+    val totalActiveWalletBalance = remember(uiState.walletBalances) {
+        uiState.walletBalances.filter { !it.wallet.isArchived }.sumOf { it.currentBalanceRupiah }
+    }
+    val activeWalletCount = remember(uiState.wallets) {
+        uiState.wallets.count { !it.isArchived }
+    }
 
     selectedInsightForSources?.let { insight ->
         SourceTransactionsBottomSheet(
@@ -185,49 +195,43 @@ fun DasborScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Compact Modern Fintech Header with Single-Letter 'D' & 'S' Status Badges
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.weight(1f)
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    )
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FlowRow(
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.align(Alignment.CenterVertically)
-                            )
-                            DataSourceModePill(
-                                isDemoMode = uiState.isDemoMode,
-                                isOfflineMode = uiState.isOfflineMode,
-                                isDeviceOnline = uiState.isDeviceOnline,
-                                modifier = Modifier.align(Alignment.CenterVertically)
-                            )
-                        }
-                        SyncStatusPill(
+                        CompactDemoModeBadgeButton(
+                            isDemoMode = uiState.isDemoMode,
+                            isOfflineMode = uiState.isOfflineMode,
+                            onClick = onOpenModeAndSync
+                        )
+                        CompactSyncBadgeButton(
                             status = uiState.userProfile.syncStatus,
                             pendingCount = uiState.userProfile.pendingSyncCount,
                             failedCount = uiState.userProfile.failedCount,
                             conflictCount = uiState.userProfile.conflictCount,
+                            isOfflineMode = uiState.isOfflineMode,
+                            isDeviceOnline = uiState.isDeviceOnline,
                             onClick = {
                                 if (uiState.syncConflicts.isNotEmpty()) onOpenSyncConflicts()
-                                else onOpenSyncCenter()
+                                else onOpenModeAndSync()
                             }
                         )
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
                         IconButton(
                             onClick = onRefresh,
                             modifier = Modifier
@@ -264,15 +268,6 @@ fun DasborScreen(
                 }
             }
 
-            item {
-                DataModeBanner(
-                    isDemoMode = uiState.isDemoMode,
-                    isOfflineMode = uiState.isOfflineMode,
-                    isDeviceOnline = uiState.isDeviceOnline,
-                    onToggleDemoMode = onToggleDemoMode
-                )
-            }
-
             if (uiState.cloudErrorMessage != null || uiState.cloudStatusMessage != null) {
                 item {
                     CloudFeedbackBanner(
@@ -297,75 +292,54 @@ fun DasborScreen(
                 )
             }
 
-            item {
-                QuickAddTransactionButtons(
-                    onAddIncome = { onAddTransactionClick(TransactionType.INCOME) },
-                    onAddExpense = { onAddTransactionClick(TransactionType.EXPENSE) }
-                )
-            }
-
-            item {
-                SoftNeumorphicCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("btn_dasbor_open_laporan"),
-                    cornerRadius = 16.dp,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                    onClick = onOpenReports
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Summarize,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Column {
-                                Text(
-                                    text = "Laporan & Ekspor (${uiState.selectedFilter.label})",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Ekspor CSV, PDF, Excel (.xlsx) & Google Sheets",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                            contentDescription = "Buka laporan keuangan",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            if (uiState.dueRecurringProposals.isNotEmpty() && !uiState.isLoading) {
-                item {
-                    RecurringApprovalBannerCard(
-                        proposals = uiState.dueRecurringProposals,
-                        onApprove = onApproveRecurring,
-                        onSkip = onSkipRecurring
-                    )
-                }
-            }
-
             if (uiState.isLoading) {
                 item {
                     DashboardLoadingSkeleton()
                 }
             } else {
                 val summary = uiState.dashboardSummary
+
+                // 1. Overall Wallet Balance + Period Cash Flow Summary
+                item {
+                    FintechTotalBalanceCard(
+                        totalActiveWalletBalance = totalActiveWalletBalance,
+                        activeWalletCount = activeWalletCount,
+                        unallocatedSummary = uiState.unallocatedSummary,
+                        totalIncome = summary.totalIncome,
+                        totalExpense = summary.totalExpense,
+                        netCashFlow = summary.netCashFlow,
+                        periodLabel = summary.periodLabel,
+                        onOpenWallets = { onOpenWallets(null, false) },
+                        onReviewUnallocated = { onOpenWallets(null, true) }
+                    )
+                }
+
+                item {
+                    QuickAddTransactionButtons(
+                        onAddIncome = { onAddTransactionClick(TransactionType.INCOME) },
+                        onAddExpense = { onAddTransactionClick(TransactionType.EXPENSE) }
+                    )
+                }
+
+                // 2. Swipeable Horizontal Wallet Cards
+                item {
+                    WalletCardsCarouselSection(
+                        walletBalances = uiState.walletBalances,
+                        onWalletClick = { walletId -> onOpenWallets(walletId, false) },
+                        onManageWallets = { onOpenWallets(null, false) }
+                    )
+                }
+
+                if (uiState.dueRecurringProposals.isNotEmpty()) {
+                    item {
+                        RecurringApprovalBannerCard(
+                            proposals = uiState.dueRecurringProposals,
+                            onApprove = onApproveRecurring,
+                            onSkip = onSkipRecurring
+                        )
+                    }
+                }
+
                 val isCompletelyEmpty = uiState.transactions.isEmpty() &&
                     uiState.budgets.isEmpty() &&
                     uiState.goalSummaries.isEmpty() &&
@@ -378,16 +352,16 @@ fun DasborScreen(
                             title = if (uiState.isDemoMode) {
                                 "Data Demo Kosong"
                             } else {
-                                "Belum Ada Catatan Keuangan Lokal"
+                                "Belum Ada Catatan Transaksi"
                             },
                             description = if (uiState.isDemoMode) {
                                 "Tidak ada transaksi contoh saat ini."
                             } else {
-                                "Catatan lokal Anda masih bersih. Catat transaksi pertama Anda, atur anggaran/utang/daftar belanja, atau lihat contoh di Mode Demo."
+                                "Catatan Anda masih bersih. Tambahkan transaksi pertama atau jelajahi contoh melalui menu Lainnya -> Mode & Sinkronisasi."
                             },
                             actionLabel = "Tambah Transaksi Pertama",
                             onActionClick = { onAddTransactionClick(TransactionType.EXPENSE) },
-                            secondaryActionLabel = if (uiState.isDemoMode) null else "Aktifkan Mode Demo (Data Contoh)",
+                            secondaryActionLabel = if (uiState.isDemoMode) null else "Buka Mode Demo",
                             onSecondaryActionClick = if (uiState.isDemoMode) null else {
                                 { onToggleDemoMode(true) }
                             },
@@ -395,49 +369,21 @@ fun DasborScreen(
                         )
                     }
                 } else {
+                    // 3. Selectable Trend Chart (Pemasukan / Pengeluaran / Saldo)
                     item {
-                        CashFlowSummaryCard(
-                            totalIncome = summary.totalIncome,
-                            totalExpense = summary.totalExpense,
-                            netCashFlow = summary.netCashFlow,
-                            periodLabel = summary.periodLabel
-                        )
-                    }
-
-                    if (!summary.hasAnyDataInPeriod) {
-                        item {
-                            EmptyStateCard(
-                                title = "Tidak Ada Transaksi di Periode Ini",
-                                description = "Periode ${summary.periodLabel} belum memiliki catatan pemasukan atau pengeluaran. Tambahkan transaksi baru atau pilih rentang waktu lain.",
-                                actionLabel = "Tambah Pengeluaran",
-                                onActionClick = { onAddTransactionClick(TransactionType.EXPENSE) },
-                                testTag = "dasbor_empty_period"
-                            )
-                        }
-                    }
-
-                    item {
-                        ExpenseDonutChartCard(
-                            slices = summary.expenseSlices,
-                            totalExpense = summary.totalExpense,
-                            periodLabel = summary.periodLabel,
-                            isDemoMode = uiState.isDemoMode,
-                            isOfflineMode = uiState.isOfflineMode,
-                            isDeviceOnline = uiState.isDeviceOnline
-                        )
-                    }
-
-                    item {
-                        IncomeExpenseLineChartCard(
+                        SelectableTrendChartCard(
                             trendPoints = summary.trendPoints,
                             totalIncome = summary.totalIncome,
                             totalExpense = summary.totalExpense,
+                            currentWalletBalance = totalActiveWalletBalance,
+                            unallocatedCount = uiState.unallocatedSummary.count,
                             periodLabel = summary.periodLabel
                         )
                     }
 
+                    // 4. Grouped Budget vs Actual Bar Chart
                     item {
-                        BudgetSummaryDashboardCard(
+                        BudgetComparisonBarChartCard(
                             budgetSummaries = summary.budgetSummaries,
                             totalBudgetLimit = summary.totalBudgetLimit,
                             totalBudgetSpent = summary.totalBudgetSpent,
@@ -445,31 +391,71 @@ fun DasborScreen(
                         )
                     }
 
+                    // 5. Concise Action Summary (Debts, Near-Limit Budgets, Goals, Shopping & Recent Transactions)
                     item {
-                        GoalsSummaryDashboardCard(
-                            goals = summary.goalSummaries,
-                            isDemoMode = uiState.isDemoMode,
-                            onSeeAllGoals = onSeeAllGoals
-                        )
-                    }
-
-                    item {
-                        DebtAndShoppingDashboardCard(
+                        ConciseActionSummaryCard(
                             debtSummaries = summary.debtSummaries,
                             totalRemainingDebt = summary.totalRemainingDebt,
-                            shoppingItemCount = uiState.shoppingItems.size,
+                            goalSummaries = summary.goalSummaries,
+                            shoppingCount = uiState.shoppingItems.size,
                             pendingConvertShoppingCount = summary.pendingConvertShoppingCount,
+                            recentTransactions = summary.filteredTransactions,
+                            categoryMap = categoryMap,
                             onOpenDebts = onOpenDebts,
-                            onOpenShopping = onOpenShopping
+                            onOpenGoals = onSeeAllGoals,
+                            onOpenShopping = onOpenShopping,
+                            onOpenTransactions = onOpenTransactions,
+                            onOpenTransaction = onOpenTransaction,
+                            nearLimitBudgets = summary.budgetSummaries.filter { it.usageRatio >= 0.8f },
+                            onSeeAllBudgets = onSeeAllBudgets
                         )
                     }
+                }
 
-                    item {
-                        RuleAnalysisDashboardCard(
-                            report = uiState.ruleAnalysisReport,
-                            onOpenFullAnalysis = onOpenAnalysis,
-                            onOpenInsightSources = { selectedInsightForSources = it }
-                        )
+                // 6. Shortcut to Detailed Reports, Category Donut Chart & Exports
+                item {
+                    SoftNeumorphicCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("btn_dasbor_open_laporan"),
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                        onClick = onOpenReports
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Summarize,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Column {
+                                    Text(
+                                        text = "Laporan, Kategori & Ekspor",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Grafik kategori, CSV, PDF, Excel (.xlsx) & Google Sheets",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                contentDescription = "Buka laporan keuangan",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }

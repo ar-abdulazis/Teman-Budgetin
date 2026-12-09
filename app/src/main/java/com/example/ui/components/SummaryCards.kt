@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,6 +30,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,10 +46,19 @@ import androidx.compose.ui.unit.dp
 import com.example.calculation.DateUtils
 import com.example.calculation.RupiahFormatter
 import com.example.model.BudgetSummaryItem
+import com.example.model.Category
 import com.example.model.DebtSummaryItem
 import com.example.model.GoalSummaryItem
+import com.example.model.Transaction
+import com.example.model.TransactionType
+import com.example.model.UnallocatedSummary
+import com.example.model.WalletBalanceItem
+import com.example.model.WalletType
 import com.example.ui.theme.LocalFinanceColors
+import com.example.ui.theme.TabularAmountDisplay
 import com.example.ui.theme.TabularAmountLarge
+import com.example.ui.theme.TabularAmountMedium
+import com.example.ui.theme.TabularAmountSmall
 import java.util.Locale
 
 @Composable
@@ -260,7 +273,7 @@ fun QuickAddTransactionButtons(
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = finColors.expense,
-                contentColor = buttonContentColor
+                contentColor = MaterialTheme.colorScheme.onError
             ),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
             modifier = Modifier
@@ -327,7 +340,9 @@ fun BudgetSummaryDashboardCard(
                 }
                 TextButton(
                     onClick = onSeeAllBudgets,
-                    modifier = Modifier.testTag("see_all_budgets_btn")
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("see_all_budgets_btn")
                 ) {
                     Text("Lihat Semua")
                 }
@@ -478,7 +493,9 @@ fun GoalsSummaryDashboardCard(
                 }
                 TextButton(
                     onClick = onSeeAllGoals,
-                    modifier = Modifier.testTag("see_all_goals_btn")
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("see_all_goals_btn")
                 ) {
                     Text("Lihat Semua")
                 }
@@ -699,3 +716,503 @@ fun DebtAndShoppingDashboardCard(
         }
     }
 }
+
+@Composable
+fun FintechTotalBalanceCard(
+    totalActiveWalletBalance: Long,
+    activeWalletCount: Int,
+    unallocatedSummary: UnallocatedSummary,
+    totalIncome: Long,
+    totalExpense: Long,
+    netCashFlow: Long,
+    periodLabel: String,
+    onOpenWallets: () -> Unit,
+    onReviewUnallocated: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val finColors = LocalFinanceColors.current
+    val flowColor = if (netCashFlow >= 0L) finColors.income else finColors.expense
+
+    SoftNeumorphicCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("fintech_total_balance_card")
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Total Saldo Dompet",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "$activeWalletCount dompet aktif • $periodLabel",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(
+                    onClick = onOpenWallets,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_balance_card_wallets")
+                ) {
+                    Text("Dompet")
+                }
+            }
+
+            Text(
+                text = RupiahFormatter.format(totalActiveWalletBalance),
+                style = TabularAmountDisplay,
+                color = if (totalActiveWalletBalance >= 0L) MaterialTheme.colorScheme.onSurface else finColors.expense,
+                modifier = Modifier.testTag("fintech_total_balance_amount")
+            )
+
+            if (unallocatedSummary.hasUnallocated) {
+                Surface(
+                    onClick = onReviewUnallocated,
+                    shape = RoundedCornerShape(12.dp),
+                    color = finColors.warningContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dasbor_unallocated_notice")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.WarningAmber,
+                                contentDescription = null,
+                                tint = finColors.warning,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Saldo belum lengkap: ${unallocatedSummary.count} transaksi lama (${RupiahFormatter.formatCompact(unallocatedSummary.totalAbsoluteNominalRupiah)}) belum dialokasikan",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(
+                            text = "Tinjau",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = finColors.warning,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SoftNeumorphicInset(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("income_summary_tile"),
+                    cornerRadius = 12.dp,
+                    contentPadding = PaddingValues(10.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Masuk", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = RupiahFormatter.formatCompact(totalIncome),
+                            style = TabularAmountSmall,
+                            color = finColors.income,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                SoftNeumorphicInset(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("expense_summary_tile"),
+                    cornerRadius = 12.dp,
+                    contentPadding = PaddingValues(10.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Keluar", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = RupiahFormatter.formatCompact(totalExpense),
+                            style = TabularAmountSmall,
+                            color = finColors.expense,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                SoftNeumorphicInset(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("net_flow_summary_tile"),
+                    cornerRadius = 12.dp,
+                    contentPadding = PaddingValues(10.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Arus Bersih", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = RupiahFormatter.formatCompact(netCashFlow),
+                            style = TabularAmountSmall,
+                            color = flowColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun WalletCardsCarouselSection(
+    walletBalances: List<WalletBalanceItem>,
+    onWalletClick: (String) -> Unit,
+    onManageWallets: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val activeWallets = walletBalances.filter { !it.wallet.isArchived }
+    val finColors = LocalFinanceColors.current
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("wallet_carousel_section"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Dompet Anda",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            TextButton(
+                onClick = onManageWallets,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("btn_manage_wallets")
+            ) {
+                Text("Kelola Dompet")
+            }
+        }
+
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(vertical = 2.dp)
+        ) {
+            items(activeWallets.size, key = { idx -> activeWallets[idx].wallet.id }) { idx ->
+                val item = activeWallets[idx]
+                val wallet = item.wallet
+                val accent = when (wallet.walletType) {
+                    WalletType.CASH -> finColors.income
+                    WalletType.FAMILY_ACCOUNT -> MaterialTheme.colorScheme.secondary
+                    WalletType.DIGITAL_WALLET -> finColors.info
+                    WalletType.CUSTOM -> MaterialTheme.colorScheme.primary
+                }
+                SoftNeumorphicCard(
+                    modifier = Modifier
+                        .width(184.dp)
+                        .testTag("dasbor_wallet_card_${wallet.id}"),
+                    cornerRadius = 16.dp,
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = { onWalletClick(wallet.id) }
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = wallet.walletType.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (wallet.ownerName.isNotBlank()) {
+                                Text(
+                                    text = wallet.ownerName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Text(
+                            text = wallet.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = RupiahFormatter.format(item.currentBalanceRupiah),
+                            style = TabularAmountMedium,
+                            color = if (item.currentBalanceRupiah >= 0L) MaterialTheme.colorScheme.onSurface else finColors.expense,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ConciseActionSummaryCard(
+    debtSummaries: List<DebtSummaryItem>,
+    totalRemainingDebt: Long,
+    goalSummaries: List<GoalSummaryItem>,
+    shoppingCount: Int,
+    pendingConvertShoppingCount: Int,
+    recentTransactions: List<Transaction>,
+    categoryMap: Map<String, Category>,
+    onOpenDebts: () -> Unit,
+    onOpenGoals: () -> Unit,
+    onOpenShopping: () -> Unit,
+    onOpenTransactions: () -> Unit,
+    onOpenTransaction: (Transaction) -> Unit,
+    nearLimitBudgets: List<BudgetSummaryItem> = emptyList(),
+    onSeeAllBudgets: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val finColors = LocalFinanceColors.current
+    val activeDebts = debtSummaries.filter { !it.isPaidOff }
+    val overdueCount = activeDebts.count { it.isOverdue }
+
+    SoftNeumorphicCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("concise_action_summary_card")
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = "Ringkasan & Tindak Lanjut",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SoftNeumorphicCard(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("shortcut_debt_card"),
+                    cornerRadius = 12.dp,
+                    contentPadding = PaddingValues(10.dp),
+                    containerColor = finColors.sunkenSurface,
+                    onClick = onOpenDebts
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Utang", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = if (activeDebts.isEmpty()) "Lunas" else RupiahFormatter.formatCompact(totalRemainingDebt),
+                            style = TabularAmountSmall,
+                            color = if (overdueCount > 0) finColors.expense else MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (overdueCount > 0) "$overdueCount jatuh tempo" else "${activeDebts.size} aktif",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (overdueCount > 0) finColors.expense else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                SoftNeumorphicCard(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("shortcut_goals_card"),
+                    cornerRadius = 12.dp,
+                    contentPadding = PaddingValues(10.dp),
+                    containerColor = finColors.sunkenSurface,
+                    onClick = onOpenGoals
+                ) {
+                    val avgPct = if (goalSummaries.isEmpty()) 0 else {
+                        ((goalSummaries.map { it.progressRatio }.average()) * 100).toInt()
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Target Dana", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = "${goalSummaries.size} tujuan",
+                            style = TabularAmountSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = if (goalSummaries.isEmpty()) "Atur target" else "Rata-rata $avgPct%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                SoftNeumorphicCard(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("shortcut_shopping_card"),
+                    cornerRadius = 12.dp,
+                    contentPadding = PaddingValues(10.dp),
+                    containerColor = finColors.sunkenSurface,
+                    onClick = onOpenShopping
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Belanja", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = "$shoppingCount item",
+                            style = TabularAmountSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (pendingConvertShoppingCount > 0) "$pendingConvertShoppingCount siap catat" else "Lihat daftar",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (pendingConvertShoppingCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            if (nearLimitBudgets.isNotEmpty()) {
+                val topBudget = nearLimitBudgets.maxBy { it.usageRatio }
+                val topPct = (topBudget.usageRatio * 100).toInt()
+                val budgetColor = if (topBudget.usageRatio >= 1f) finColors.expense else finColors.warning
+                Surface(
+                    onClick = onSeeAllBudgets,
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (topBudget.usageRatio >= 1f) finColors.expenseContainer else finColors.warningContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("near_limit_budget_alert")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.WarningAmber,
+                                contentDescription = null,
+                                tint = budgetColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (nearLimitBudgets.size == 1) {
+                                    "Anggaran hampir habis: ${topBudget.categoryName} ($topPct%)"
+                                } else {
+                                    "${nearLimitBudgets.size} anggaran >=80% (tertinggi ${topBudget.categoryName} $topPct%)"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = "Cek",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = budgetColor,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            if (recentTransactions.isNotEmpty()) {
+                LedgerRuleDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Transaksi Terbaru",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(
+                        onClick = onOpenTransactions,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Semua")
+                    }
+                }
+
+                recentTransactions.take(3).forEach { tx ->
+                    val cat = categoryMap[tx.categoryId]
+                    val isIncome = tx.type == TransactionType.INCOME
+                    val amountColor = if (isIncome) finColors.income else finColors.expense
+                    SoftNeumorphicCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 12.dp,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        containerColor = finColors.sunkenSurface,
+                        onClick = { onOpenTransaction(tx) }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = tx.note.ifBlank { cat?.name ?: "Transaksi" },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${DateUtils.formatShortDate(tx.dateEpochDay)} • ${cat?.name ?: "Kategori"}${if (!tx.isWalletAllocated) " • Belum dialokasikan" else ""}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = RupiahFormatter.format(if (isIncome) tx.amountRupiah else -tx.amountRupiah, includeSign = true),
+                                style = TabularAmountSmall,
+                                color = amountColor
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

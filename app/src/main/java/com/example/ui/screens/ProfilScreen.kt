@@ -1157,7 +1157,7 @@ fun ProfilScreen(
                                 onClick = { activeConflict = uiState.syncConflicts.first() },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = finColors.expense,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                    contentColor = MaterialTheme.colorScheme.onError
                                 ),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier

@@ -1,7 +1,7 @@
+# IDE & Gradle build artifacts
 *.iml
-.gradle
-.kotlin
-/local.properties
+.gradle/
+.kotlin/
 /.idea/caches
 /.idea/libraries
 /.idea/modules.xml
@@ -10,10 +10,49 @@
 /.idea/assetWizardSettings.xml
 .DS_Store
 /build
+build/
+app/build/
+.build-outputs/
 /captures
 .externalNativeBuild
 .cxx
+*-debug.log
+*.log
+
+# Build outputs (do not commit APK/AAB artifacts directly to Git)
+*.apk
+*.aab
+*.apks
+
+# Environment, secrets, and local configs
+/local.properties
 local.properties
 .env
+.env.*
+!.env.example
+*.secret*
+*credentials*.json
+*service-account*.json
+app/google-services.json
+firebase-applet-config.json
+app/src/main/res/values/firebase_applet_config.xml
+
+# Keystore & signing files
+*.jks
+*.keystore
+*.p12
+*.pem
 debug.keystore
-*-debug.log
+debug.keystore.base64
+keystore.properties
+signing.properties
+
+# Local Room / SQLite databases & personal financial backups
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+safety_backups/
+teman_budgetin_backup*.json
+*.bak

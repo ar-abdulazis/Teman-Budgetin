@@ -76,6 +76,7 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ScreenLoadingIndicator
 import com.example.ui.components.SoftNeumorphicCard
 import com.example.ui.components.SoftNeumorphicInset
+import com.example.ui.components.SyncStatusPill
 import com.example.ui.theme.LocalFinanceColors
 import com.example.viewmodel.MainUiState
 
@@ -97,6 +98,7 @@ fun KeluargaScreen(
     onDismissMessages: () -> Unit,
     onSwitchToAuthScreen: () -> Unit = {},
     onRetrySync: () -> Unit = {},
+    onOpenSyncCenter: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -387,12 +389,22 @@ fun KeluargaScreen(
                                 Text(
                                     text = "Ruang Keluarga",
                                     style = MaterialTheme.typography.headlineSmall,
-                                    color = MaterialTheme.colorScheme.onBackground
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.align(Alignment.CenterVertically)
                                 )
                                 DataSourceModePill(
                                     isDemoMode = uiState.isDemoMode,
                                     isOfflineMode = uiState.isOfflineMode,
-                                    isDeviceOnline = uiState.isDeviceOnline
+                                    isDeviceOnline = uiState.isDeviceOnline,
+                                    modifier = Modifier.align(Alignment.CenterVertically)
+                                )
+                                SyncStatusPill(
+                                    status = uiState.userProfile.syncStatus,
+                                    pendingCount = uiState.userProfile.pendingSyncCount,
+                                    failedCount = uiState.userProfile.failedCount,
+                                    conflictCount = uiState.userProfile.conflictCount,
+                                    onClick = onOpenSyncCenter,
+                                    modifier = Modifier.align(Alignment.CenterVertically)
                                 )
                             }
                             Text(
@@ -452,6 +464,22 @@ fun KeluargaScreen(
                 )
             }
 
+            if (!uiState.isOfflineMode && !uiState.isDeviceOnline) {
+                item {
+                    SoftNeumorphicInset(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 12.dp,
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
+                        Text(
+                            text = "Perangkat sedang offline. Tindakan undangan, cabut akses, dan berbagi ke ruang keluarga memerlukan koneksi internet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = finColors.warning
+                        )
+                    }
+                }
+            }
+
             if (uiState.cloudErrorMessage != null || uiState.cloudStatusMessage != null) {
                 item {
                     CloudFeedbackBanner(
@@ -504,6 +532,7 @@ fun KeluargaScreen(
                                         ) {
                                             OutlinedButton(
                                                 onClick = { onDeclineInvitation(inv.id) },
+                                                enabled = uiState.isDeviceOnline,
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .height(48.dp)
@@ -514,6 +543,7 @@ fun KeluargaScreen(
                                             }
                                             Button(
                                                 onClick = { onAcceptInvitation(inv) },
+                                                enabled = uiState.isDeviceOnline,
                                                 modifier = Modifier
                                                     .weight(1.3f)
                                                     .height(48.dp)
@@ -631,6 +661,7 @@ fun KeluargaScreen(
                                     if (isOwner) {
                                         OutlinedButton(
                                             onClick = { showInviteDialog = true },
+                                            enabled = uiState.isDeviceOnline,
                                             modifier = Modifier
                                                 .height(48.dp)
                                                 .testTag("btn_open_invite_dialog")
@@ -641,6 +672,7 @@ fun KeluargaScreen(
                                     } else {
                                         OutlinedButton(
                                             onClick = { pendingLeaveFamily = fam },
+                                            enabled = uiState.isDeviceOnline,
                                             modifier = Modifier.height(48.dp)
                                         ) {
                                             Icon(Icons.AutoMirrored.Outlined.ExitToApp, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -753,6 +785,7 @@ fun KeluargaScreen(
                                     }
                                     Button(
                                         onClick = { showSharePickerDialog = true },
+                                        enabled = uiState.isDeviceOnline,
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier
                                             .height(48.dp)

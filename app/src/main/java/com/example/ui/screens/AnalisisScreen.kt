@@ -55,8 +55,10 @@ import com.example.model.RuleAnalysisInsight
 import com.example.model.TimeFilter
 import com.example.model.Transaction
 import com.example.ui.components.AnalysisLabelBadge
+import com.example.ui.components.CloudFeedbackBanner
 import com.example.ui.components.DataModeBanner
 import com.example.ui.components.DataSourceModePill
+import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.RuleAnalysisInsightCard
 import com.example.ui.components.ScreenLoadingIndicator
 import com.example.ui.components.SoftNeumorphicCard
@@ -74,6 +76,8 @@ fun AnalisisScreen(
     onSelectFilter: (TimeFilter) -> Unit,
     onApplyCustomRange: (Long, Long) -> Unit,
     onOpenTransaction: (Transaction) -> Unit,
+    onDismissCloudMessages: () -> Unit = {},
+    onRetrySync: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val finColors = LocalFinanceColors.current
@@ -204,11 +208,24 @@ fun AnalisisScreen(
                 )
             }
 
-            item {
-                ScreenLoadingIndicator(
-                    isLoading = uiState.isLoading,
-                    label = "Menghitung analisis aturan..."
-                )
+            if (uiState.isLoading) {
+                item {
+                    ScreenLoadingIndicator(
+                        isLoading = true,
+                        label = "Menghitung analisis aturan..."
+                    )
+                }
+            }
+
+            if (uiState.cloudErrorMessage != null || uiState.cloudStatusMessage != null) {
+                item {
+                    CloudFeedbackBanner(
+                        errorMessage = uiState.cloudErrorMessage,
+                        statusMessage = uiState.cloudStatusMessage,
+                        onDismiss = onDismissCloudMessages,
+                        onRetry = if (uiState.cloudErrorMessage != null && !uiState.isOfflineMode) onRetrySync else null
+                    )
+                }
             }
 
             // Pemilih Rentang Waktu
@@ -370,11 +387,21 @@ fun AnalisisScreen(
                 }
             }
 
-            items(report.insights, key = { it.id }) { insight ->
-                RuleAnalysisInsightCard(
-                    insight = insight,
-                    onOpenSourceTransactions = { selectedInsightForSources = it }
-                )
+            if (report.insights.isEmpty()) {
+                item {
+                    EmptyStateCard(
+                        title = "Belum Ada Analisis untuk Periode Ini",
+                        description = "Tambahkan transaksi pada periode ${report.periodLabel} atau ubah filter waktu untuk melihat ringkasan analisis aturan.",
+                        testTag = "analisis_empty_state"
+                    )
+                }
+            } else {
+                items(report.insights, key = { it.id }) { insight ->
+                    RuleAnalysisInsightCard(
+                        insight = insight,
+                        onOpenSourceTransactions = { selectedInsightForSources = it }
+                    )
+                }
             }
 
             item { Spacer(modifier = Modifier.height(12.dp)) }

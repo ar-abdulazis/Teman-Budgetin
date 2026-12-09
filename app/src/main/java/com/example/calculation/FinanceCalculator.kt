@@ -23,6 +23,11 @@ import com.example.model.Transaction
 import com.example.model.TransactionNature
 import com.example.model.TransactionType
 import com.example.model.TrendPoint
+import com.example.model.UnallocatedSummary
+import com.example.model.Wallet
+import com.example.model.WalletBalanceItem
+import com.example.model.WalletHistoryEntry
+import com.example.model.WalletTransfer
 import kotlin.math.ceil
 
 object FinanceCalculator {
@@ -426,5 +431,240 @@ object FinanceCalculator {
                     accountName = accountMap[tx.accountId]?.name ?: "Akun"
                 )
             }
+    }
+
+    fun calculateUnallocatedSummary(transactions: List<Transaction>): UnallocatedSummary {
+        val unallocated = transactions.filter {
+            !it.isWalletAllocated || it.accountId.isBlank() || it.accountId == "unallocated"
+        }
+        if (unallocated.isEmpty()) return UnallocatedSummary()
+        return UnallocatedSummary(
+            count = unallocated.size,
+            totalIncomeRupiah = unallocated.filter { it.type == TransactionType.INCOME }.sumOf { it.amountRupiah },
+            totalExpenseRupiah = unallocated.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountRupiah }
+        )
+    }
+
+    fun calculateWalletBalances(
+        wallets: List<Wallet>,
+        transactions: List<Transaction>,
+        transfers: List<WalletTransfer>,
+        categories: List<Category> = emptyList()
+    ): List<WalletBalanceItem> {
+        val walletNameMap = wallets.associate { it.id to it.name }
+        val categoryNameMap = categories.associate { it.id to it.name }
+
+        return wallets.map { wallet ->
+            val allocatedTxs = transactions.filter {
+                it.isWalletAllocated && it.accountId == wallet.id
+            }
+            val walletTransfers = transfers.filter {
+                it.fromWalletId == wallet.id || it.toWalletId == wallet.id
+            }
+
+            val effectiveTxs = allocatedTxs.filter { it.dateEpochDay >= wallet.initialBalanceDateEpochDay }
+            val preInitialTxs = allocatedTxs.filter { it.dateEpochDay < wallet.initialBalanceDateEpochDay }
+            val effectiveTransfers = walletTransfers.filter { it.dateEpochDay >= wallet.initialBalanceDateEpochDay }
+
+            var totalIncome = 0L
+            var totalExpense = 0L
+            effectiveTxs.forEach { tx ->
+                if (tx.type == TransactionType.INCOME) totalIncome += tx.amountRupiah
+                else totalExpense += tx.amountRupiah
+            }
+
+            var totalTransferIn = 0L
+            var totalTransferOut = 0L
+            effectiveTransfers.forEach { trf ->
+                if (trf.toWalletId == wallet.id) totalTransferIn += trf.amountRupiah
+                if (trf.fromWalletId == wallet.id) totalTransferOut += trf.amountRupiah
+            }
+
+            data class RawEntry(
+                val id: String,
+                val dateEpochDay: Long,
+                val sortOrder: Long,
+                val title: String,
+                val subtitle: String,
+                val deltaRupiah: Long,
+                val isTransfer: Boolean,
+                val isBeforeInitialDate: Boolean,
+                val sourceTransactionId: String? = null,
+                val sourceTransferId: String? = null
+            )
+
+            val rawEntries = mutableListOf<RawEntry>()
+            allocatedTxs.forEachIndexed { idx, tx ->
+                val isBefore = tx.dateEpochDay < wallet.initialBalanceDateEpochDay
+                val delta = if (tx.type == TransactionType.INCOME) tx.amountRupiah else -tx.amountRupiah
+                val catName = categoryNameMap[tx.categoryId] ?: "Transaksi"
+                rawEntries.add(
+                    RawEntry(
+                        id = "tx_${tx.id}",
+                        dateEpochDay = tx.dateEpochDay,
+                        sortOrder = idx.toLong(),
+                        title = tx.note.ifBlank { catName },
+                        subtitle = if (isBefore) "$catName • Sebelum tgl saldo awal" else catName,
+                        deltaRupiah = delta,
+                        isTransfer = false,
+                        isBeforeInitialDate = isBefore,
+                        sourceTransactionId = tx.id
+                    )
+                )
+            }
+
+            walletTransfers.forEach { trf ->
+                val isBefore = trf.dateEpochDay < wallet.initialBalanceDateEpochDay
+                val isInbound = trf.toWalletId == wallet.id
+                val otherName = if (isInbound) {
+                    walletNameMap[trf.fromWalletId] ?: "Dompet Lain"
+                } else {
+                    walletNameMap[trf.toWalletId] ?: "Dompet Lain"
+                }
+                val delta = if (isInbound) trf.amountRupiah else -trf.amountRupiah
+                rawEntries.add(
+                    RawEntry(
+                        id = "trf_${trf.id}_${if (isInbound) "in" else "out"}",
+                        dateEpochDay = trf.dateEpochDay,
+                        sortOrder = trf.createdAtMillis,
+                        title = if (isInbound) "Transfer masuk dari $otherName" else "Transfer keluar ke $otherName",
+                        subtitle = trf.note.ifBlank { "Transfer antar dompet" },
+                        deltaRupiah = delta,
+                        isTransfer = true,
+                        isBeforeInitialDate = isBefore,
+                        sourceTransferId = trf.id
+                    )
+                )
+            }
+
+            val chronological = rawEntries.sortedWith(
+                compareBy<RawEntry> { it.dateEpochDay }.thenBy { it.isTransfer }.thenBy { it.sortOrder }
+            )
+
+            var runningBalance = wallet.initialBalanceRupiah
+            val historyChronological = chronological.map { entry ->
+                if (!entry.isBeforeInitialDate) {
+                    runningBalance += entry.deltaRupiah
+                }
+                WalletHistoryEntry(
+                    id = entry.id,
+                    dateEpochDay = entry.dateEpochDay,
+                    title = entry.title,
+                    subtitle = entry.subtitle,
+                    deltaRupiah = entry.deltaRupiah,
+                    balanceAfterRupiah = if (entry.isBeforeInitialDate) null else runningBalance,
+                    isTransfer = entry.isTransfer,
+                    isBeforeInitialDate = entry.isBeforeInitialDate,
+                    sourceTransactionId = entry.sourceTransactionId,
+                    sourceTransferId = entry.sourceTransferId
+                )
+            }
+
+            WalletBalanceItem(
+                wallet = wallet,
+                currentBalanceRupiah = wallet.initialBalanceRupiah + totalIncome - totalExpense + totalTransferIn - totalTransferOut,
+                totalIncomeRupiah = totalIncome,
+                totalExpenseRupiah = totalExpense,
+                totalTransferInRupiah = totalTransferIn,
+                totalTransferOutRupiah = totalTransferOut,
+                transactionCount = allocatedTxs.size,
+                transferCount = walletTransfers.size,
+                preInitialTransactionCount = preInitialTxs.size,
+                historyEntries = historyChronological.asReversed()
+            )
+        }
+    }
+
+    fun enrichTrendPointsWithBalance(
+        basePoints: List<TrendPoint>,
+        allTransactions: List<Transaction>,
+        wallets: List<Wallet>,
+        transfers: List<WalletTransfer>,
+        filter: TimeFilter,
+        customRange: DateRange,
+        referenceDay: Long
+    ): List<TrendPoint> {
+        if (basePoints.isEmpty()) return basePoints
+        val activeWallets = wallets.filter { !it.isArchived }
+        val walletMap = activeWallets.associateBy { it.id }
+        val activeIds = walletMap.keys
+
+        fun totalBalanceAtDay(targetDay: Long): Long {
+            val baseInitial = activeWallets
+                .filter { it.initialBalanceDateEpochDay <= targetDay }
+                .sumOf { it.initialBalanceRupiah }
+                .let { sum ->
+                    // If targetDay precedes all wallets' initial date, still anchor using earliest initial sum for smooth comparison
+                    if (sum == 0L && activeWallets.all { it.initialBalanceDateEpochDay > targetDay }) {
+                        activeWallets.sumOf { it.initialBalanceRupiah }
+                    } else sum
+                }
+            val txDelta = allTransactions
+                .filter { tx ->
+                    val wallet = walletMap[tx.accountId]
+                    tx.isWalletAllocated &&
+                        wallet != null &&
+                        tx.dateEpochDay >= wallet.initialBalanceDateEpochDay &&
+                        tx.dateEpochDay <= targetDay
+                }
+                .sumOf { if (it.type == TransactionType.INCOME) it.amountRupiah else -it.amountRupiah }
+
+            // Net effect across active wallets from transfers involving an archived wallet
+            val transferCrossDelta = transfers
+                .filter { it.dateEpochDay <= targetDay }
+                .sumOf { trf ->
+                    val inActive = walletMap[trf.toWalletId]
+                    val outActive = walletMap[trf.fromWalletId]
+                    var d = 0L
+                    if (inActive != null && trf.dateEpochDay >= inActive.initialBalanceDateEpochDay) d += trf.amountRupiah
+                    if (outActive != null && trf.dateEpochDay >= outActive.initialBalanceDateEpochDay) d -= trf.amountRupiah
+                    d
+                }
+            // Note: transfers between two active wallets cancel to 0 here automatically
+            val _unused = activeIds
+            return baseInitial + txDelta + transferCrossDelta
+        }
+
+        val (start, end) = resolvePeriodBounds(filter, customRange, referenceDay)
+        val spanDays = (end - start + 1L).coerceAtLeast(1L)
+
+        val bucketEndDays: List<Long> = when {
+            filter == TimeFilter.WEEKLY || (filter == TimeFilter.CUSTOM && spanDays <= 10L) -> {
+                (start..end).toList()
+            }
+            filter == TimeFilter.MONTHLY || (filter == TimeFilter.CUSTOM && spanDays <= 45L) -> {
+                val bucketCount = ((spanDays + 6L) / 7L).toInt().coerceIn(1, 6)
+                (0 until bucketCount).map { idx ->
+                    val bStart = start + idx * 7L
+                    minOf(end, bStart + 6L)
+                }
+            }
+            else -> {
+                val yearStart = DateUtils.getYear(start)
+                val monthStart = DateUtils.getMonthZeroBased(start)
+                val yearEnd = DateUtils.getYear(end)
+                val monthEnd = DateUtils.getMonthZeroBased(end)
+                val days = mutableListOf<Long>()
+                var curYear = yearStart
+                var curMonth = monthStart
+                while (curYear < yearEnd || (curYear == yearEnd && curMonth <= monthEnd)) {
+                    val monthStartDay = DateUtils.epochDayForYearMonthDay(curYear, curMonth, 1)
+                    val (_, monthEndDay) = DateUtils.monthBounds(monthStartDay)
+                    days.add(minOf(end, monthEndDay))
+                    curMonth++
+                    if (curMonth > 11) {
+                        curMonth = 0
+                        curYear++
+                    }
+                    if (days.size >= basePoints.size) break
+                }
+                days
+            }
+        }
+
+        return basePoints.mapIndexed { idx, pt ->
+            val endDay = bucketEndDays.getOrElse(idx) { end }
+            pt.copy(balanceRupiah = totalBalanceAtDay(endDay))
+        }
     }
 }

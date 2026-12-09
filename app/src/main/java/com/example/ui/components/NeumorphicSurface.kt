@@ -33,14 +33,14 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalFinanceColors
 
 /**
- * Kartu arsip buku kas modern:
- * - Permukaan kertas arsip / slate malam dengan ruang kosong nyaman dan batas garis tipis yang tegas.
- * - Bayangan hangat ringan tanpa efek mengkilap berlebihan agar angka dan label tetap jelas.
+ * Kartu fintech modern:
+ * - Permukaan bersih dengan ruang kosong lega, sudut bulat nyaman, dan garis batas halus 1dp.
+ * - Bayangan lembut tipis agar keterbacaan angka dan label maksimal di mode terang maupun gelap.
  */
 @Composable
 fun SoftNeumorphicCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 16.dp,
+    cornerRadius: Dp = 18.dp,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     containerColor: Color? = null,
     onClick: (() -> Unit)? = null,
@@ -48,7 +48,7 @@ fun SoftNeumorphicCard(
 ) {
     val finColors = LocalFinanceColors.current
     val surface = containerColor ?: finColors.elevatedSurface
-    val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = if (finColors.isDark) 0.78f else 0.85f)
+    val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = if (finColors.isDark) 0.72f else 0.9f)
     val shadowColor = finColors.shadowEdge
     val shape = RoundedCornerShape(cornerRadius)
 
@@ -58,8 +58,8 @@ fun SoftNeumorphicCard(
                 val radiusPx = cornerRadius.toPx()
                 val cr = CornerRadius(radiusPx, radiusPx)
                 drawRoundRect(
-                    color = shadowColor.copy(alpha = if (finColors.isDark) 0.36f else 0.22f),
-                    topLeft = Offset(0f, 2.dp.toPx()),
+                    color = shadowColor.copy(alpha = if (finColors.isDark) 0.28f else 0.05f),
+                    topLeft = Offset(0f, 3.dp.toPx()),
                     size = size,
                     cornerRadius = cr
                 )
@@ -84,18 +84,18 @@ fun SoftNeumorphicCard(
 }
 
 /**
- * Kontainer cekung (recessed / inset) bergaya kolom catatan arsip untuk filter, catatan, dan ringkasan kecil.
+ * Kontainer inset modern untuk filter, ringkasan metrik, dan baris catatan sekunder.
  */
 @Composable
 fun SoftNeumorphicInset(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 12.dp,
+    cornerRadius: Dp = 14.dp,
     contentPadding: PaddingValues = PaddingValues(12.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
     val finColors = LocalFinanceColors.current
     val shape = RoundedCornerShape(cornerRadius)
-    val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = if (finColors.isDark) 0.6f else 0.7f)
+    val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = if (finColors.isDark) 0.55f else 0.7f)
 
     Box(
         modifier = modifier
@@ -112,28 +112,22 @@ fun SoftNeumorphicInset(
 }
 
 /**
- * Ornamen garis ganda ala buku kas retro — murni dekoratif dan terpisah dari teks, angka, atau grafik.
+ * Pemisah halus modern antar bagian konten.
  */
 @Composable
 fun LedgerRuleDivider(
     modifier: Modifier = Modifier,
     accentColor: Color = MaterialTheme.colorScheme.outline
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        HorizontalDivider(
-            thickness = 1.5.dp,
-            color = accentColor.copy(alpha = 0.45f)
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        HorizontalDivider(
-            thickness = 0.75.dp,
-            color = accentColor.copy(alpha = 0.28f)
-        )
-    }
+    HorizontalDivider(
+        modifier = modifier.fillMaxWidth(),
+        thickness = 1.dp,
+        color = accentColor.copy(alpha = 0.5f)
+    )
 }
 
 /**
- * Label stempel/arsip kecil (hanya aksen dekoratif di tepi header kartu, tidak di belakang teks utama).
+ * Pill badge ringkas untuk label status/kategori pada kartu fintech modern.
  */
 @Composable
 fun ArchiveStampBadge(
@@ -143,27 +137,27 @@ fun ArchiveStampBadge(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(accentColor.copy(alpha = 0.1f))
+            .clip(RoundedCornerShape(999.dp))
+            .background(accentColor.copy(alpha = 0.11f))
             .border(
                 width = 1.dp,
-                color = accentColor.copy(alpha = 0.35f),
-                shape = RoundedCornerShape(6.dp)
+                color = accentColor.copy(alpha = 0.25f),
+                shape = RoundedCornerShape(999.dp)
             )
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = 9.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(5.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .size(6.dp)
+                .clip(RoundedCornerShape(3.dp))
                 .background(accentColor)
         )
         Text(
-            text = label.uppercase(),
+            text = label,
             style = MaterialTheme.typography.labelSmall.copy(
-                letterSpacing = 0.8.sp,
+                letterSpacing = 0.2.sp,
                 fontWeight = FontWeight.SemiBold
             ),
             color = accentColor

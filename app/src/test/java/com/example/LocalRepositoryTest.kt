@@ -247,7 +247,8 @@ class LocalRepositoryTest {
         val migratedDb = Room.databaseBuilder(context, TemanBudgetinDatabase::class.java, dbName)
             .addMigrations(
                 TemanBudgetinDatabase.MIGRATION_2_3,
-                TemanBudgetinDatabase.MIGRATION_3_4
+                TemanBudgetinDatabase.MIGRATION_3_4,
+                TemanBudgetinDatabase.MIGRATION_4_5
             )
             .allowMainThreadQueries()
             .build()
@@ -342,7 +343,10 @@ class LocalRepositoryTest {
         v3Helper.close()
 
         val migratedDb = Room.databaseBuilder(context, TemanBudgetinDatabase::class.java, dbName)
-            .addMigrations(TemanBudgetinDatabase.MIGRATION_3_4)
+            .addMigrations(
+                TemanBudgetinDatabase.MIGRATION_3_4,
+                TemanBudgetinDatabase.MIGRATION_4_5
+            )
             .allowMainThreadQueries()
             .build()
         try {

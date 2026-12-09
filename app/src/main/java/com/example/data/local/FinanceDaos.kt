@@ -29,6 +29,15 @@ interface TransactionDao {
 
     @Query("DELETE FROM transactions")
     suspend fun deleteAllTransactions()
+
+    @Query("SELECT COUNT(*) FROM transactions")
+    suspend fun countTransactions(): Int
+
+    @Query("UPDATE transactions SET accountId = :walletId, walletAllocationStatus = :status WHERE id = :txId")
+    suspend fun updateWalletAllocation(txId: String, walletId: String, status: String)
+
+    @Query("UPDATE transactions SET accountId = :walletId, walletAllocationStatus = :status WHERE id IN (:txIds)")
+    suspend fun assignTransactionsToWallet(txIds: List<String>, walletId: String, status: String)
 }
 
 @Dao
@@ -225,4 +234,38 @@ interface LocalProfileDao {
     @Query("DELETE FROM local_account_profile WHERE profileId = :profileId")
     suspend fun deleteProfile(profileId: String)
 }
+
+@Dao
+interface WalletDao {
+    @Query("SELECT * FROM wallets ORDER BY isArchived ASC, isBuiltIn DESC, name ASC")
+    fun observeAllWallets(): Flow<List<WalletEntity>>
+
+    @Query("SELECT * FROM wallets")
+    suspend fun getAllWalletsOnce(): List<WalletEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWallet(entity: WalletEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMissingWallets(entities: List<WalletEntity>)
+
+    @Query("UPDATE wallets SET isArchived = :archived, updatedAtMillis = :updatedAtMillis WHERE id = :walletId")
+    suspend fun updateArchivedState(walletId: String, archived: Boolean, updatedAtMillis: Long)
+}
+
+@Dao
+interface WalletTransferDao {
+    @Query("SELECT * FROM wallet_transfers ORDER BY dateEpochDay DESC, createdAtMillis DESC")
+    fun observeAllTransfers(): Flow<List<WalletTransferEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTransfer(entity: WalletTransferEntity)
+
+    @Query("DELETE FROM wallet_transfers WHERE id = :id")
+    suspend fun deleteTransferById(id: String)
+
+    @Query("DELETE FROM wallet_transfers")
+    suspend fun deleteAllTransfers()
+}
+
 

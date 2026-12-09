@@ -121,7 +121,11 @@ fun TransaksiScreen(
     val categoryMap = remember(uiState.categories) {
         (uiState.categories + SampleFinanceData.systemTransferCategories).associateBy { it.id }
     }
-    val accountMap = remember(uiState.accounts) { uiState.accounts.associateBy { it.id } }
+    val accountMap = remember(uiState.accounts, uiState.wallets) {
+        val fromAccounts = uiState.accounts.associateBy { it.id }
+        val fromWallets = uiState.wallets.associate { it.id to it.toAccount() }
+        fromAccounts + fromWallets
+    }
 
     var dateFilter by remember { mutableStateOf(ListDateFilter.ALL) }
     var customRange by remember {
@@ -527,6 +531,24 @@ fun TransaksiScreen(
                 }
             }
 
+            if (!uiState.isDemoMode && !uiState.isOfflineMode && !uiState.isDeviceOnline) {
+                item {
+                    SoftNeumorphicInset(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("transaksi_offline_notice"),
+                        cornerRadius = 12.dp,
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
+                        Text(
+                            text = "Perangkat sedang offline. Catatan transaksi tetap disimpan di perangkat dan menunggu koneksi internet untuk sinkronisasi.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = finColors.warning
+                        )
+                    }
+                }
+            }
+
             uiState.lastUndoableResetLog?.let { undoLog ->
                 item {
                     SoftNeumorphicCard(
@@ -554,11 +576,16 @@ fun TransaksiScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 TextButton(
                                     onClick = { onUndoReset(undoLog.id) },
-                                    modifier = Modifier.testTag("btn_undo_reset")
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("btn_undo_reset")
                                 ) {
                                     Text("Batalkan", fontWeight = FontWeight.Bold)
                                 }
-                                TextButton(onClick = onDismissUndoBanner) {
+                                TextButton(
+                                    onClick = onDismissUndoBanner,
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
                                     Text("Tutup")
                                 }
                             }
@@ -844,10 +871,15 @@ fun TransaksiScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                                val walletLabel = if (!tx.isWalletAllocated || tx.accountId.isBlank() || tx.accountId == "unallocated") {
+                                    "Belum dialokasikan"
+                                } else {
+                                    account?.name ?: "Dompet"
+                                }
                                 Text(
-                                    text = "${DateUtils.formatShortDate(tx.dateEpochDay)} • ${account?.name ?: "Akun"}",
+                                    text = "${DateUtils.formatShortDate(tx.dateEpochDay)} • $walletLabel",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (!tx.isWalletAllocated) finColors.warning else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 

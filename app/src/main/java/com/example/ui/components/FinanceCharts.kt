@@ -84,6 +84,7 @@ fun ExpenseDonutChartCard(
     isDeviceOnline: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val finColors = LocalFinanceColors.current
     var selectedCategoryId by remember(slices) { mutableStateOf<String?>(null) }
     val selectedSlice = slices.firstOrNull { it.categoryId == selectedCategoryId }
 
@@ -204,7 +205,7 @@ fun ExpenseDonutChartCard(
                             Text(
                                 text = String.format(Locale.US, "%.1f%%", selectedSlice.percentage),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(selectedSlice.colorHex),
+                                color = if (finColors.isDark) MaterialTheme.colorScheme.primary else Color(selectedSlice.colorHex),
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -735,3 +736,592 @@ private fun LegendSeriesBadge(
         }
     }
 }
+
+@Composable
+fun SelectableTrendChartCard(
+    trendPoints: List<TrendPoint>,
+    totalIncome: Long,
+    totalExpense: Long,
+    currentWalletBalance: Long,
+    unallocatedCount: Int,
+    periodLabel: String,
+    modifier: Modifier = Modifier
+) {
+    val finColors = LocalFinanceColors.current
+    val prefersReducedMotion = rememberPrefersReducedMotion()
+    val textMeasurer = rememberTextMeasurer()
+    var selectedMode by remember { mutableStateOf(com.example.model.TrendChartSeriesMode.INCOME) }
+    var showDataTable by remember { mutableStateOf(false) }
+    var selectedPointIndex by remember(trendPoints) {
+        mutableIntStateOf((trendPoints.size - 1).coerceAtLeast(0))
+    }
+
+    val activeColor = when (selectedMode) {
+        com.example.model.TrendChartSeriesMode.INCOME -> finColors.income
+        com.example.model.TrendChartSeriesMode.EXPENSE -> finColors.expense
+        com.example.model.TrendChartSeriesMode.BALANCE -> MaterialTheme.colorScheme.primary
+    }
+    val headlineAmount = when (selectedMode) {
+        com.example.model.TrendChartSeriesMode.INCOME -> totalIncome
+        com.example.model.TrendChartSeriesMode.EXPENSE -> totalExpense
+        com.example.model.TrendChartSeriesMode.BALANCE -> currentWalletBalance
+    }
+
+    SoftNeumorphicCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("selectable_trend_chart_card")
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Tren Keuangan",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = periodLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(
+                    onClick = { showDataTable = !showDataTable },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("toggle_trend_table_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.TableChart,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (showDataTable) "Tutup Tabel" else "Tabel",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+
+            // Segmented Switcher: Pemasukan | Pengeluaran | Saldo
+            SoftNeumorphicInset(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 12.dp,
+                contentPadding = PaddingValues(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    com.example.model.TrendChartSeriesMode.entries.forEach { mode ->
+                        val selected = selectedMode == mode
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 44.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.surface
+                                    else Color.Transparent
+                                )
+                                .border(
+                                    width = if (selected) 1.dp else 0.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.outline else Color.Transparent,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable { selectedMode = mode }
+                                .padding(vertical = 8.dp, horizontal = 6.dp)
+                                .testTag("trend_mode_${mode.name.lowercase()}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = mode.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = when (selectedMode) {
+                            com.example.model.TrendChartSeriesMode.INCOME -> "Total Pemasukan Periode"
+                            com.example.model.TrendChartSeriesMode.EXPENSE -> "Total Pengeluaran Periode"
+                            com.example.model.TrendChartSeriesMode.BALANCE -> "Saldo Dompet Aktif"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = RupiahFormatter.format(headlineAmount),
+                        style = com.example.ui.theme.TabularAmountLarge,
+                        color = activeColor
+                    )
+                }
+                if (selectedMode == com.example.model.TrendChartSeriesMode.BALANCE && unallocatedCount > 0) {
+                    Text(
+                        text = "Belum mencakup $unallocatedCount trx lama",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = finColors.warning
+                    )
+                }
+            }
+
+            val seriesValues = remember(trendPoints, selectedMode) {
+                trendPoints.map { pt ->
+                    when (selectedMode) {
+                        com.example.model.TrendChartSeriesMode.INCOME -> pt.incomeRupiah
+                        com.example.model.TrendChartSeriesMode.EXPENSE -> pt.expenseRupiah
+                        com.example.model.TrendChartSeriesMode.BALANCE -> pt.balanceRupiah
+                    }
+                }
+            }
+            val hasAnyPointValue = seriesValues.any { it != 0L }
+            if (trendPoints.isEmpty() || (!hasAnyPointValue && selectedMode != com.example.model.TrendChartSeriesMode.BALANCE)) {
+                SoftNeumorphicInset(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(18.dp)
+                ) {
+                    Text(
+                        text = "Belum ada pergerakan ${selectedMode.label.lowercase()} pada rentang waktu ini.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            } else {
+                val minVal = minOf(0L, seriesValues.minOrNull() ?: 0L)
+                val rawMax = seriesValues.maxOrNull() ?: 0L
+                val maxVal = maxOf(rawMax, minVal + 100_000L)
+                val range = (maxVal - minVal).coerceAtLeast(1L)
+
+                val axisLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                val gridLineColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                val pointSurfaceColor = MaterialTheme.colorScheme.surface
+                val labelStyle = TextStyle(
+                    fontFamily = PlusJakartaSansFamily,
+                    fontSize = 10.sp,
+                    color = axisLabelColor,
+                    fontWeight = FontWeight.Medium,
+                    fontFeatureSettings = "tnum"
+                )
+
+                SoftNeumorphicInset(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(180.dp)
+                                .semantics {
+                                    contentDescription = "Grafik tren ${selectedMode.label} untuk $periodLabel"
+                                }
+                                .testTag("selectable_trend_canvas")
+                        ) {
+                            val leftPad = 62.dp.toPx()
+                            val rightPad = 14.dp.toPx()
+                            val topPad = 14.dp.toPx()
+                            val bottomPad = 28.dp.toPx()
+
+                            val plotWidth = (size.width - leftPad - rightPad).coerceAtLeast(40f)
+                            val plotHeight = (size.height - topPad - bottomPad).coerceAtLeast(40f)
+
+                            listOf(0f, 0.5f, 1f).forEach { fraction ->
+                                val y = topPad + plotHeight * (1f - fraction)
+                                val valAtLine = minVal + (range * fraction).toLong()
+                                drawLine(
+                                    color = gridLineColor,
+                                    start = Offset(leftPad, y),
+                                    end = Offset(leftPad + plotWidth, y),
+                                    strokeWidth = 1.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                                )
+                                val measured = textMeasurer.measure(
+                                    text = RupiahFormatter.formatCompact(valAtLine),
+                                    style = labelStyle
+                                )
+                                drawText(
+                                    textLayoutResult = measured,
+                                    topLeft = Offset(
+                                        x = (leftPad - measured.size.width - 6.dp.toPx()).coerceAtLeast(0f),
+                                        y = y - measured.size.height / 2f
+                                    )
+                                )
+                            }
+
+                            val count = trendPoints.size
+                            val stepX = if (count > 1) plotWidth / (count - 1).toFloat() else 0f
+                            fun xFor(idx: Int): Float = if (count == 1) leftPad + plotWidth / 2f else leftPad + idx * stepX
+                            fun yFor(value: Long): Float {
+                                val ratio = ((value - minVal).toFloat() / range.toFloat()).coerceIn(0f, 1f)
+                                return topPad + plotHeight * (1f - ratio)
+                            }
+
+                            val clampedSel = selectedPointIndex.coerceIn(0, count - 1)
+                            val selX = xFor(clampedSel)
+                            drawLine(
+                                color = axisLabelColor.copy(alpha = 0.25f),
+                                start = Offset(selX, topPad),
+                                end = Offset(selX, topPad + plotHeight),
+                                strokeWidth = 1.5.dp.toPx()
+                            )
+
+                            if (count > 1) {
+                                val linePath = Path()
+                                val areaPath = Path()
+                                seriesValues.forEachIndexed { idx, v ->
+                                    val x = xFor(idx)
+                                    val y = yFor(v)
+                                    if (idx == 0) {
+                                        linePath.moveTo(x, y)
+                                        areaPath.moveTo(x, topPad + plotHeight)
+                                        areaPath.lineTo(x, y)
+                                    } else {
+                                        linePath.lineTo(x, y)
+                                        areaPath.lineTo(x, y)
+                                    }
+                                    if (idx == count - 1) {
+                                        areaPath.lineTo(x, topPad + plotHeight)
+                                        areaPath.close()
+                                    }
+                                }
+                                drawPath(
+                                    path = areaPath,
+                                    color = activeColor.copy(alpha = 0.12f)
+                                )
+                                drawPath(
+                                    path = linePath,
+                                    color = activeColor,
+                                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                                )
+                            }
+
+                            val xLabelInterval = if (count <= 7) 1 else 2
+                            trendPoints.forEachIndexed { idx, pt ->
+                                val x = xFor(idx)
+                                val y = yFor(seriesValues[idx])
+                                val isSelected = idx == clampedSel
+                                drawCircle(
+                                    color = pointSurfaceColor,
+                                    radius = if (isSelected) 6.5.dp.toPx() else 4.dp.toPx(),
+                                    center = Offset(x, y)
+                                )
+                                drawCircle(
+                                    color = activeColor,
+                                    radius = if (isSelected) 5.dp.toPx() else 3.dp.toPx(),
+                                    center = Offset(x, y)
+                                )
+                                if (idx % xLabelInterval == 0 || idx == count - 1) {
+                                    val xMeasured = textMeasurer.measure(text = pt.label, style = labelStyle)
+                                    drawText(
+                                        textLayoutResult = xMeasured,
+                                        topLeft = Offset(
+                                            x = (x - xMeasured.size.width / 2f).coerceIn(leftPad - 8f, size.width - xMeasured.size.width),
+                                            y = topPad + plotHeight + 8.dp.toPx()
+                                        )
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            trendPoints.forEachIndexed { idx, pt ->
+                                val isSelected = idx == selectedPointIndex.coerceIn(0, trendPoints.lastIndex)
+                                Box(
+                                    modifier = Modifier
+                                        .widthIn(min = 52.dp)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isSelected) activeColor.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface)
+                                        .border(
+                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            color = if (isSelected) activeColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable { selectedPointIndex = idx }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = pt.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isSelected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+
+                        val activePoint = trendPoints[selectedPointIndex.coerceIn(0, trendPoints.lastIndex)]
+                        val activeValue = seriesValues[selectedPointIndex.coerceIn(0, seriesValues.lastIndex)]
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${selectedMode.label} • ${activePoint.label}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = RupiahFormatter.format(activeValue),
+                                style = com.example.ui.theme.TabularAmountSmall,
+                                color = activeColor
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = showDataTable,
+                    enter = if (prefersReducedMotion) EnterTransition.None else fadeIn(tween(180)) + expandVertically(tween(180)),
+                    exit = if (prefersReducedMotion) ExitTransition.None else fadeOut(tween(140)) + shrinkVertically(tween(140))
+                ) {
+                    SoftNeumorphicInset(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("trend_chart_data_table"),
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                Text("Periode", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.8f))
+                                Text("Masuk", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                                Text("Keluar", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                                Text("Saldo", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                            trendPoints.forEach { pt ->
+                                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                                    Text(pt.label, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.8f))
+                                    Text(RupiahFormatter.formatCompact(pt.incomeRupiah), style = MaterialTheme.typography.labelSmall, color = finColors.income, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                                    Text(RupiahFormatter.formatCompact(pt.expenseRupiah), style = MaterialTheme.typography.labelSmall, color = finColors.expense, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                                    Text(RupiahFormatter.formatCompact(pt.balanceRupiah), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BudgetComparisonBarChartCard(
+    budgetSummaries: List<com.example.model.BudgetSummaryItem>,
+    totalBudgetLimit: Long,
+    totalBudgetSpent: Long,
+    onSeeAllBudgets: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val finColors = LocalFinanceColors.current
+    val items = remember(budgetSummaries) { budgetSummaries.take(5) }
+    val globalMax = remember(items) {
+        items.maxOfOrNull { maxOf(it.budget.limitRupiah, it.spentRupiah) }?.coerceAtLeast(1L) ?: 1L
+    }
+
+    SoftNeumorphicCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("budget_comparison_bar_card")
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Anggaran vs Pengeluaran",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (totalBudgetLimit > 0L) {
+                            "Rencana ${RupiahFormatter.formatCompact(totalBudgetLimit)} • Realisasi ${RupiahFormatter.formatCompact(totalBudgetSpent)}"
+                        } else {
+                            "Perbandingan rencana & aktual bulan berjalan"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(
+                    onClick = onSeeAllBudgets,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("see_all_budgets_btn")
+                ) {
+                    Text("Kelola")
+                }
+            }
+
+            if (items.isEmpty()) {
+                SoftNeumorphicInset(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Belum ada anggaran kategori bulan ini. Atur batas anggaran untuk memantau realisasi pengeluaran.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(MaterialTheme.colorScheme.outline)
+                        )
+                        Text("Rencana", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                        Text("Realisasi", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(finColors.expense)
+                        )
+                        Text("Melebihi (>=100%)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+
+                SoftNeumorphicInset(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(12.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items.forEach { item ->
+                            val statusColor = when {
+                                item.usageRatio >= 1f -> finColors.expense
+                                item.usageRatio >= 0.8f -> finColors.warning
+                                else -> MaterialTheme.colorScheme.primary
+                            }
+                            val plannedFraction = (item.budget.limitRupiah.toFloat() / globalMax.toFloat()).coerceIn(0.06f, 1f)
+                            val spentFraction = (item.spentRupiah.toFloat() / globalMax.toFloat()).coerceIn(0f, 1f)
+
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = item.categoryName,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = "${(item.usageRatio * 100).toInt()}%",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = statusColor
+                                    )
+                                }
+
+                                // Grouped comparative bars: Rencana (top) + Realisasi (bottom)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(MaterialTheme.colorScheme.surface)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(plannedFraction)
+                                            .height(8.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(MaterialTheme.colorScheme.outline)
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(MaterialTheme.colorScheme.surface)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(spentFraction)
+                                            .height(8.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(statusColor)
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Aktual ${RupiahFormatter.formatCompact(item.spentRupiah)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = statusColor
+                                    )
+                                    Text(
+                                        text = "Batas ${RupiahFormatter.formatCompact(item.budget.limitRupiah)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

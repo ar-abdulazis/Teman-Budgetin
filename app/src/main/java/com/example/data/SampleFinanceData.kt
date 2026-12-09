@@ -17,6 +17,9 @@ import com.example.model.ShoppingItem
 import com.example.model.ShoppingPeriod
 import com.example.model.Transaction
 import com.example.model.TransactionType
+import com.example.model.Wallet
+import com.example.model.WalletTransfer
+import com.example.model.WalletType
 
 object SampleFinanceData {
 
@@ -64,6 +67,120 @@ object SampleFinanceData {
             name = "Dompet Digital (Demo)",
             typeLabel = "Data Contoh Lokal",
             initialBalanceRupiah = 1_200_000L,
+            isDemoData = true
+        )
+    )
+
+    fun defaultBuiltInWallets(referenceDay: Long = DateUtils.todayEpochDay()): List<Wallet> = listOf(
+        Wallet(
+            id = "acc_cash",
+            name = "Tunai",
+            walletType = WalletType.CASH,
+            initialBalanceRupiah = 0L,
+            initialBalanceDateEpochDay = referenceDay,
+            ownerName = "",
+            note = "Dompet kas tunai harian",
+            isArchived = false,
+            isBuiltIn = true,
+            isDemoData = false
+        ),
+        Wallet(
+            id = "acc_bank",
+            name = "Rekening Keluarga",
+            walletType = WalletType.FAMILY_ACCOUNT,
+            initialBalanceRupiah = 0L,
+            initialBalanceDateEpochDay = referenceDay,
+            ownerName = "Keluarga",
+            note = "Rekening bersama keluarga (catatan manual)",
+            isArchived = false,
+            isBuiltIn = true,
+            isDemoData = false
+        ),
+        Wallet(
+            id = "acc_ewallet",
+            name = "Dompet Digital",
+            walletType = WalletType.DIGITAL_WALLET,
+            initialBalanceRupiah = 0L,
+            initialBalanceDateEpochDay = referenceDay,
+            ownerName = "",
+            note = "Saldo dompet digital (catatan manual)",
+            isArchived = false,
+            isBuiltIn = true,
+            isDemoData = false
+        )
+    )
+
+    fun demoWallets(referenceDay: Long = DateUtils.todayEpochDay()): List<Wallet> {
+        val startDate = referenceDay - 120L
+        return listOf(
+            Wallet(
+                id = "acc_cash",
+                name = "Tunai",
+                walletType = WalletType.CASH,
+                initialBalanceRupiah = 850_000L,
+                initialBalanceDateEpochDay = startDate,
+                ownerName = "Pribadi",
+                note = "Kas belanja harian & kebutuhan cepat (Demo)",
+                isArchived = false,
+                isBuiltIn = true,
+                isDemoData = true
+            ),
+            Wallet(
+                id = "acc_bank",
+                name = "Rekening Keluarga",
+                walletType = WalletType.FAMILY_ACCOUNT,
+                initialBalanceRupiah = 6_500_000L,
+                initialBalanceDateEpochDay = startDate,
+                ownerName = "Keluarga",
+                note = "Gaji bulanan, tagihan rumah, dan dana sekolah (Demo)",
+                isArchived = false,
+                isBuiltIn = true,
+                isDemoData = true
+            ),
+            Wallet(
+                id = "acc_ewallet",
+                name = "Dompet Digital",
+                walletType = WalletType.DIGITAL_WALLET,
+                initialBalanceRupiah = 1_200_000L,
+                initialBalanceDateEpochDay = startDate,
+                ownerName = "Pribadi",
+                note = "Pembayaran QRIS, transport, dan usaha sampingan (Demo)",
+                isArchived = false,
+                isBuiltIn = true,
+                isDemoData = true
+            ),
+            Wallet(
+                id = "wallet_demo_emergency",
+                name = "Cadangan Darurat",
+                walletType = WalletType.CUSTOM,
+                initialBalanceRupiah = 4_000_000L,
+                initialBalanceDateEpochDay = startDate,
+                ownerName = "Bersama",
+                note = "Dompet khusus penyisihan darurat (Demo)",
+                isArchived = false,
+                isBuiltIn = false,
+                isDemoData = true
+            )
+        )
+    }
+
+    fun createDemoWalletTransfers(referenceDay: Long = DateUtils.todayEpochDay()): List<WalletTransfer> = listOf(
+        WalletTransfer(
+            id = "trf_demo_1",
+            fromWalletId = "acc_bank",
+            toWalletId = "acc_cash",
+            amountRupiah = 500_000L,
+            dateEpochDay = referenceDay - 4L,
+            note = "Tarik tunai belanja mingguan (Demo)",
+            isDemoData = true
+        ),
+        WalletTransfer(
+            id = "trf_demo_2",
+            fromWalletId = "acc_bank",
+            toWalletId = "wallet_demo_emergency",
+            amountRupiah = 750_000L,
+            dateEpochDay = referenceDay - 2L,
+            note = "Sisihkan ke dompet cadangan (Demo)",
             isDemoData = true
         )
     )

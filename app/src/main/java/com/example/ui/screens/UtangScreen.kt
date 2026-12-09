@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -95,6 +96,7 @@ import com.example.ui.components.ScreenLoadingIndicator
 import com.example.ui.components.SearchInputField
 import com.example.ui.components.SoftNeumorphicCard
 import com.example.ui.components.SoftNeumorphicInset
+import com.example.ui.components.SyncStatusPill
 import com.example.ui.components.matchesDateFilter
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.TabularAmountLarge
@@ -130,6 +132,7 @@ fun UtangScreen(
     onDeleteDebt: (debtId: String) -> Unit,
     onDismissCloudMessages: () -> Unit = {},
     onRetrySync: () -> Unit = {},
+    onOpenSyncCenter: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val finColors = LocalFinanceColors.current
@@ -563,6 +566,7 @@ fun UtangScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -580,6 +584,14 @@ fun UtangScreen(
                             isDemoMode = uiState.isDemoMode,
                             isOfflineMode = uiState.isOfflineMode,
                             isDeviceOnline = uiState.isDeviceOnline,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
+                        SyncStatusPill(
+                            status = uiState.userProfile.syncStatus,
+                            pendingCount = uiState.userProfile.pendingSyncCount,
+                            failedCount = uiState.userProfile.failedCount,
+                            conflictCount = uiState.userProfile.conflictCount,
+                            onClick = onOpenSyncCenter,
                             modifier = Modifier.align(Alignment.CenterVertically)
                         )
                     }
@@ -694,7 +706,8 @@ fun UtangScreen(
                                     Text(
                                         text = p?.label ?: "Semua Prioritas",
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }

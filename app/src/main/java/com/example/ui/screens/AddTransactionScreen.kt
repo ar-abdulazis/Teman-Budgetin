@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -86,6 +87,7 @@ import com.example.model.DebtPriority
 import com.example.model.RecurrenceFrequency
 import com.example.model.Transaction
 import com.example.model.TransactionType
+import com.example.model.Wallet
 import com.example.ui.components.CategoryVectorIcon
 import com.example.ui.components.DataSourceModePill
 import com.example.ui.components.SoftNeumorphicCard
@@ -109,6 +111,7 @@ fun AddTransactionScreen(
     isDeviceOnline: Boolean = true,
     categories: List<Category>,
     accounts: List<Account>,
+    wallets: List<Wallet> = emptyList(),
     debts: List<DebtItem> = emptyList(),
     onOpenCategories: () -> Unit = {},
     onBack: () -> Unit,
@@ -158,10 +161,23 @@ fun AddTransactionScreen(
     val isLoanReceiptSelected = selectedType == TransactionType.INCOME &&
         (selectedCategoryId == "cat_loan_receipt" || selectedCategory?.incomeRole == CategoryIncomeRole.LOAN_RECEIPT)
 
-    var selectedAccountId by remember(existingTransaction, accounts) {
+    val selectableAccounts = remember(wallets, accounts, existingTransaction) {
+        if (wallets.isNotEmpty()) {
+            wallets
+                .filter { !it.isArchived || it.id == existingTransaction?.accountId }
+                .map { w ->
+                    if (w.isArchived) w.toAccount().copy(typeLabel = "${w.walletType.label} • Diarsipkan")
+                    else w.toAccount()
+                }
+        } else {
+            accounts
+        }
+    }
+
+    var selectedAccountId by remember(existingTransaction, selectableAccounts) {
         val initialAcc = existingTransaction?.accountId
-            ?.takeIf { id -> accounts.any { it.id == id } }
-            ?: accounts.firstOrNull()?.id
+            ?.takeIf { id -> selectableAccounts.any { it.id == id } }
+            ?: selectableAccounts.firstOrNull()?.id
             ?: ""
         mutableStateOf(initialAcc)
     }
@@ -285,6 +301,7 @@ fun AddTransactionScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -573,7 +590,12 @@ fun AddTransactionScreen(
                                                 .padding(vertical = 8.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Text(p.label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                text = p.label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                                            )
                                         }
                                     }
                                 }
@@ -606,12 +628,21 @@ fun AddTransactionScreen(
                     }
                 }
 
-                // 4. Akun
+                // 4. Dompet / Sumber Dana
                 SoftNeumorphicCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Akun / Sumber Dana", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Dompet / Sumber Dana", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                        if (existingTransaction != null && !existingTransaction.isWalletAllocated) {
+                            SoftNeumorphicInset(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = "Transaksi lama ini belum dialokasikan ke dompet. Memilih dompet di bawah dan menyimpan akan menetapkan alokasinya tanpa mengubah nominal atau catatan.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = finColors.warning
+                                )
+                            }
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            accounts.forEach { account ->
+                            selectableAccounts.forEach { account ->
                                 val isSelected = account.id == selectedAccountId
                                 Row(
                                     modifier = Modifier

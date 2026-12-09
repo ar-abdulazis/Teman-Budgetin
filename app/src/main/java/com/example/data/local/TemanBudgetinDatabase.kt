@@ -22,9 +22,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AssetEntity::class,
         ResetLogEntity::class,
         SyncMetadataEntity::class,
-        LocalAccountProfileEntity::class
+        LocalAccountProfileEntity::class,
+        WalletEntity::class,
+        WalletTransferEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class TemanBudgetinDatabase : RoomDatabase() {
@@ -39,6 +41,8 @@ abstract class TemanBudgetinDatabase : RoomDatabase() {
     abstract fun resetLogDao(): ResetLogDao
     abstract fun syncMetadataDao(): SyncMetadataDao
     abstract fun localProfileDao(): LocalProfileDao
+    abstract fun walletDao(): WalletDao
+    abstract fun walletTransferDao(): WalletTransferDao
 
     companion object {
         @Volatile
@@ -145,6 +149,55 @@ abstract class TemanBudgetinDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val todayEpochDay = java.lang.System.currentTimeMillis() / 86_400_000L
+                val nowMillis = java.lang.System.currentTimeMillis()
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `wallets` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `name` TEXT NOT NULL,
+                        `walletType` TEXT NOT NULL,
+                        `initialBalanceRupiah` INTEGER NOT NULL,
+                        `initialBalanceDateEpochDay` INTEGER NOT NULL,
+                        `ownerName` TEXT NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `isArchived` INTEGER NOT NULL,
+                        `isBuiltIn` INTEGER NOT NULL,
+                        `updatedAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `wallet_transfers` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `fromWalletId` TEXT NOT NULL,
+                        `toWalletId` TEXT NOT NULL,
+                        `amountRupiah` INTEGER NOT NULL,
+                        `dateEpochDay` INTEGER NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO `wallets`
+                    (`id`, `name`, `walletType`, `initialBalanceRupiah`, `initialBalanceDateEpochDay`, `ownerName`, `note`, `isArchived`, `isBuiltIn`, `updatedAtMillis`)
+                    VALUES
+                    ('acc_cash', 'Tunai', 'CASH', 0, $todayEpochDay, '', 'Dompet kas tunai harian', 0, 1, $nowMillis),
+                    ('acc_bank', 'Rekening Keluarga', 'FAMILY_ACCOUNT', 0, $todayEpochDay, 'Keluarga', 'Rekening bersama keluarga (catatan manual)', 0, 1, $nowMillis),
+                    ('acc_ewallet', 'Dompet Digital', 'DIGITAL_WALLET', 0, $todayEpochDay, '', 'Saldo dompet digital (catatan manual)', 0, 1, $nowMillis)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "ALTER TABLE `transactions` ADD COLUMN `walletAllocationStatus` TEXT NOT NULL DEFAULT 'UNALLOCATED'"
+                )
+            }
+        }
+
         fun getInstance(context: Context): TemanBudgetinDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -152,7 +205,7 @@ abstract class TemanBudgetinDatabase : RoomDatabase() {
                     TemanBudgetinDatabase::class.java,
                     "teman_budgetin_local.db"
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

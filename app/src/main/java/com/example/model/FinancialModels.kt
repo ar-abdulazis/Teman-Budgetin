@@ -67,6 +67,19 @@ enum class ShoppingPeriod(val label: String) {
     MONTHLY("Bulanan")
 }
 
+enum class WalletType(val label: String) {
+    CASH("Tunai"),
+    FAMILY_ACCOUNT("Rekening Keluarga"),
+    DIGITAL_WALLET("Dompet Digital"),
+    CUSTOM("Dompet Khusus")
+}
+
+enum class TrendChartSeriesMode(val label: String) {
+    INCOME("Pemasukan"),
+    EXPENSE("Pengeluaran"),
+    BALANCE("Saldo")
+}
+
 data class Account(
     val id: String,
     val name: String,
@@ -74,6 +87,73 @@ data class Account(
     val initialBalanceRupiah: Long,
     val isDemoData: Boolean = false
 )
+
+data class Wallet(
+    val id: String,
+    val name: String,
+    val walletType: WalletType,
+    val initialBalanceRupiah: Long,
+    val initialBalanceDateEpochDay: Long,
+    val ownerName: String = "",
+    val note: String = "",
+    val isArchived: Boolean = false,
+    val isBuiltIn: Boolean = false,
+    val isDemoData: Boolean = false
+) {
+    fun toAccount(): Account = Account(
+        id = id,
+        name = name,
+        typeLabel = walletType.label,
+        initialBalanceRupiah = initialBalanceRupiah,
+        isDemoData = isDemoData
+    )
+}
+
+data class WalletTransfer(
+    val id: String,
+    val fromWalletId: String,
+    val toWalletId: String,
+    val amountRupiah: Long,
+    val dateEpochDay: Long,
+    val note: String = "",
+    val isDemoData: Boolean = false,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+data class WalletHistoryEntry(
+    val id: String,
+    val dateEpochDay: Long,
+    val title: String,
+    val subtitle: String,
+    val deltaRupiah: Long,
+    val balanceAfterRupiah: Long?,
+    val isTransfer: Boolean,
+    val isBeforeInitialDate: Boolean = false,
+    val sourceTransactionId: String? = null,
+    val sourceTransferId: String? = null
+)
+
+data class WalletBalanceItem(
+    val wallet: Wallet,
+    val currentBalanceRupiah: Long,
+    val totalIncomeRupiah: Long,
+    val totalExpenseRupiah: Long,
+    val totalTransferInRupiah: Long,
+    val totalTransferOutRupiah: Long,
+    val transactionCount: Int,
+    val transferCount: Int,
+    val preInitialTransactionCount: Int = 0,
+    val historyEntries: List<WalletHistoryEntry> = emptyList()
+)
+
+data class UnallocatedSummary(
+    val count: Int = 0,
+    val totalIncomeRupiah: Long = 0L,
+    val totalExpenseRupiah: Long = 0L
+) {
+    val totalAbsoluteNominalRupiah: Long get() = totalIncomeRupiah + totalExpenseRupiah
+    val hasUnallocated: Boolean get() = count > 0
+}
 
 data class Category(
     val id: String,
@@ -100,7 +180,8 @@ data class Transaction(
     val isDemoData: Boolean = false,
     val nature: TransactionNature = TransactionNature.STANDARD,
     val linkedDebtId: String? = null,
-    val linkedGoalId: String? = null
+    val linkedGoalId: String? = null,
+    val isWalletAllocated: Boolean = true
 ) {
     fun effectiveNature(categoryMap: Map<String, Category> = emptyMap()): TransactionNature {
         if (nature != TransactionNature.STANDARD) return nature
@@ -260,7 +341,8 @@ data class CategoryExpenseSlice(
 data class TrendPoint(
     val label: String,
     val incomeRupiah: Long,
-    val expenseRupiah: Long
+    val expenseRupiah: Long,
+    val balanceRupiah: Long = 0L
 ) {
     val cashFlowRupiah: Long get() = incomeRupiah - expenseRupiah
 }

@@ -61,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import com.example.calculation.RupiahFormatter
 import com.example.model.FamilyInvitationStatus
 import com.example.model.ThemePreference
+import com.example.ui.components.CompactDemoModeBadgeButton
+import com.example.ui.components.CompactSyncBadgeButton
 import com.example.ui.components.DataModeBanner
 import com.example.ui.components.DataSourceModePill
 import com.example.ui.components.ProfileAvatarView
@@ -83,6 +85,8 @@ fun LainnyaScreen(
     onOpenAssets: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
     onOpenSyncCenter: () -> Unit = {},
+    onOpenWallets: () -> Unit = {},
+    onOpenModeAndSync: () -> Unit = onOpenSyncCenter,
     onSwitchToAuthScreen: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onSelectThemePreference: (ThemePreference) -> Unit,
@@ -242,7 +246,7 @@ fun LainnyaScreen(
                                     pendingCount = uiState.userProfile.pendingSyncCount,
                                     failedCount = uiState.userProfile.failedCount,
                                     conflictCount = uiState.userProfile.conflictCount,
-                                    onClick = onOpenSyncCenter
+                                    onClick = onOpenModeAndSync
                                 )
                             }
                         }
@@ -297,6 +301,86 @@ fun LainnyaScreen(
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+
+                        SoftNeumorphicCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("menu_open_dompet"),
+                            cornerRadius = 14.dp,
+                            contentPadding = PaddingValues(14.dp),
+                            containerColor = finColors.sunkenSurface,
+                            onClick = onOpenWallets
+                        ) {
+                            val activeWallets = uiState.walletBalances.filter { !it.wallet.isArchived }
+                            val totalWalletBal = activeWallets.sumOf { it.currentBalanceRupiah }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Column {
+                                        Text("Dompet, Saldo & Transfer", style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            text = if (uiState.unallocatedSummary.hasUnallocated) {
+                                                "${activeWallets.size} dompet (${RupiahFormatter.format(totalWalletBal)}) • ${uiState.unallocatedSummary.count} transaksi lama belum dialokasikan"
+                                            } else {
+                                                "${activeWallets.size} dompet aktif • Total ${RupiahFormatter.format(totalWalletBal)}"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (uiState.unallocatedSummary.hasUnallocated) finColors.warning else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
+                            }
+                        }
+
+                        SoftNeumorphicCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("menu_open_mode_sync"),
+                            cornerRadius = 14.dp,
+                            contentPadding = PaddingValues(14.dp),
+                            containerColor = finColors.sunkenSurface,
+                            onClick = onOpenModeAndSync
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Science,
+                                        contentDescription = null,
+                                        tint = if (uiState.isDemoMode) finColors.warning else finColors.info
+                                    )
+                                    Column {
+                                        Text("Mode & Sinkronisasi", style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            text = when {
+                                                uiState.isDemoMode -> "Mode Demo aktif • Data contoh terpisah"
+                                                uiState.isOfflineMode -> "Mode Offline Lokal • Tersimpan di perangkat"
+                                                else -> "${uiState.userProfile.syncStatus.label} • ${uiState.syncStatusItems.size} catatan terpantau"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
+                            }
+                        }
 
                         SoftNeumorphicCard(
                             modifier = Modifier
@@ -673,50 +757,95 @@ fun LainnyaScreen(
                 }
             }
 
-            // Akun
+            // Dompet & Saldo Ringkas
             item {
                 SoftNeumorphicCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Column {
-                                Text(
-                                    text = if (uiState.isDemoMode) "Akun Contoh (Mode Demo)" else "Akun Pencatatan Lokal",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Pencatatan manual — tidak terhubung ke rekening bank",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Column {
+                                    Text(
+                                        text = if (uiState.isDemoMode) "Dompet Contoh (Mode Demo)" else "Dompet & Pencatatan Lokal",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Pencatatan manual — tidak terhubung ke rekening bank",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            TextButton(
+                                onClick = onOpenWallets,
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text("Kelola")
                             }
                         }
 
-                        uiState.accountBalances.forEach { item ->
-                            SoftNeumorphicInset(
-                                modifier = Modifier.fillMaxWidth(),
-                                cornerRadius = 12.dp,
-                                contentPadding = PaddingValues(12.dp)
-                            ) {
-                                Row(
+                        val activeWalletItems = uiState.walletBalances.filter { !it.wallet.isArchived }
+                        if (activeWalletItems.isNotEmpty()) {
+                            activeWalletItems.forEach { item ->
+                                SoftNeumorphicInset(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    cornerRadius = 12.dp,
+                                    contentPadding = PaddingValues(12.dp)
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(item.account.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                                        Text(item.account.typeLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(item.wallet.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                                            Text(
+                                                text = if (item.wallet.ownerName.isNotBlank()) "${item.wallet.walletType.label} • ${item.wallet.ownerName}" else item.wallet.walletType.label,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Text(
+                                            text = RupiahFormatter.format(item.currentBalanceRupiah),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (item.currentBalanceRupiah >= 0L) finColors.income else finColors.expense
+                                        )
                                     }
-                                    Text(
-                                        text = RupiahFormatter.format(item.currentBalanceRupiah),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (item.currentBalanceRupiah >= 0L) finColors.income else finColors.expense
-                                    )
+                                }
+                            }
+                        } else {
+                            uiState.accountBalances.forEach { item ->
+                                SoftNeumorphicInset(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    cornerRadius = 12.dp,
+                                    contentPadding = PaddingValues(12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(item.account.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                                            Text(item.account.typeLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text(
+                                            text = RupiahFormatter.format(item.currentBalanceRupiah),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (item.currentBalanceRupiah >= 0L) finColors.income else finColors.expense
+                                        )
+                                    }
                                 }
                             }
                         }

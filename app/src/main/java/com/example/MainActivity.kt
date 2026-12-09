@@ -85,10 +85,12 @@ import com.example.ui.screens.AsetScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BelanjaScreen
 import com.example.ui.screens.DasborScreen
+import com.example.ui.screens.DompetScreen
 import com.example.ui.screens.KategoriScreen
 import com.example.ui.screens.KeluargaScreen
 import com.example.ui.screens.LainnyaScreen
 import com.example.ui.screens.LaporanScreen
+import com.example.ui.screens.ModeSinkronisasiScreen
 import com.example.ui.screens.ProfilScreen
 import com.example.ui.screens.TransaksiScreen
 import com.example.ui.screens.TujuanScreen
@@ -106,6 +108,8 @@ const val ROUTE_ANGGARAN = "anggaran"
 const val ROUTE_TUJUAN = "tujuan"
 const val ROUTE_LAINNYA = "lainnya"
 const val ROUTE_ADD_TRANSACTION = "tambah_transaksi"
+const val ROUTE_DOMPET = "dompet"
+const val ROUTE_MODE_SINKRONISASI = "mode_sinkronisasi"
 const val ROUTE_UTANG = "utang"
 const val ROUTE_BELANJA = "belanja"
 const val ROUTE_ANALISIS = "analisis"
@@ -387,6 +391,8 @@ fun TemanBudgetinApp(
     val currentDestination = navBackStackEntry?.destination
     val routeNow = currentDestination?.route
     val isSubScreen = routeNow?.startsWith(ROUTE_ADD_TRANSACTION) == true ||
+        routeNow?.startsWith(ROUTE_DOMPET) == true ||
+        routeNow == ROUTE_MODE_SINKRONISASI ||
         routeNow == ROUTE_UTANG ||
         routeNow == ROUTE_BELANJA ||
         routeNow == ROUTE_ANALISIS ||
@@ -463,6 +469,16 @@ fun TemanBudgetinApp(
             "$ROUTE_ADD_TRANSACTION?type=${type.name}&txId=$editId"
         } else {
             "$ROUTE_ADD_TRANSACTION?type=${type.name}"
+        }
+        navController.navigate(route)
+    }
+
+    fun openWallets(walletId: String? = null, openUnallocated: Boolean = false) {
+        val route = buildString {
+            append("$ROUTE_DOMPET?openUnallocated=$openUnallocated")
+            if (!walletId.isNullOrBlank()) {
+                append("&walletId=$walletId")
+            }
         }
         navController.navigate(route)
     }
@@ -592,7 +608,12 @@ fun TemanBudgetinApp(
                             onOpenSyncCenter = { showSyncCenterSheet = true },
                             onRetrySync = { viewModel.manualSyncNow() },
                             onOpenTransaction = { tx -> openAddTransaction(tx.type, tx.id) },
-                            onDismissCloudMessages = { viewModel.dismissCloudMessages() }
+                            onDismissCloudMessages = { viewModel.dismissCloudMessages() },
+                            onOpenWallets = { walletId, openUnallocated ->
+                                openWallets(walletId = walletId, openUnallocated = openUnallocated)
+                            },
+                            onOpenModeAndSync = { navController.navigate(ROUTE_MODE_SINKRONISASI) },
+                            onOpenTransactions = { navigateToTab(ROUTE_TRANSAKSI) }
                         )
                     }
 
@@ -631,7 +652,8 @@ fun TemanBudgetinApp(
                             onUpsertBudget = { catId, limit -> viewModel.upsertBudget(catId, limit) },
                             onDeleteBudget = { viewModel.deleteBudget(it) },
                             onDismissCloudMessages = { viewModel.dismissCloudMessages() },
-                            onRetrySync = { viewModel.manualSyncNow() }
+                            onRetrySync = { viewModel.manualSyncNow() },
+                            onOpenSyncCenter = { showSyncCenterSheet = true }
                         )
                     }
 
@@ -647,7 +669,8 @@ fun TemanBudgetinApp(
                             },
                             onDeleteGoal = { viewModel.deleteGoal(it) },
                             onDismissCloudMessages = { viewModel.dismissCloudMessages() },
-                            onRetrySync = { viewModel.manualSyncNow() }
+                            onRetrySync = { viewModel.manualSyncNow() },
+                            onOpenSyncCenter = { showSyncCenterSheet = true }
                         )
                     }
 
@@ -663,12 +686,86 @@ fun TemanBudgetinApp(
                             onOpenAssets = { navController.navigate(ROUTE_ASET) },
                             onOpenProfile = { navController.navigate(ROUTE_PROFIL) },
                             onOpenSyncCenter = { showSyncCenterSheet = true },
+                            onOpenWallets = { openWallets() },
+                            onOpenModeAndSync = { navController.navigate(ROUTE_MODE_SINKRONISASI) },
                             onSwitchToAuthScreen = onSwitchToAuthScreen,
                             onSignOut = onSignOut,
                             onSelectThemePreference = { viewModel.setThemePreference(it) },
                             onToggleDemoMode = { viewModel.setDemoMode(it) },
                             onResetDemoData = { viewModel.resetDemoData() },
                             onClearLocalData = { viewModel.clearLocalData() }
+                        )
+                    }
+
+                    composable(
+                        route = "$ROUTE_DOMPET?walletId={walletId}&openUnallocated={openUnallocated}",
+                        arguments = listOf(
+                            navArgument("walletId") {
+                                type = NavType.StringType
+                                nullable = true
+                                defaultValue = null
+                            },
+                            navArgument("openUnallocated") {
+                                type = NavType.BoolType
+                                defaultValue = false
+                            }
+                        )
+                    ) { backStackEntry ->
+                        val walletIdArg = backStackEntry.arguments?.getString("walletId")
+                        val openUnallocatedArg = backStackEntry.arguments?.getBoolean("openUnallocated") ?: false
+                        DompetScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onSaveWallet = { existingId, name, type, initBal, initDate, ownerName, note ->
+                                viewModel.saveWallet(
+                                    existingId = existingId,
+                                    name = name,
+                                    walletType = type,
+                                    initialBalanceRupiah = initBal,
+                                    initialBalanceDateEpochDay = initDate,
+                                    ownerName = ownerName,
+                                    note = note
+                                )
+                            },
+                            onToggleArchiveWallet = { walletId, archive ->
+                                viewModel.toggleArchiveWallet(walletId, archive)
+                            },
+                            onRecordTransfer = { fromId, toId, amount, dateDay, note ->
+                                viewModel.recordWalletTransfer(
+                                    fromWalletId = fromId,
+                                    toWalletId = toId,
+                                    amountRupiah = amount,
+                                    dateEpochDay = dateDay,
+                                    note = note
+                                )
+                            },
+                            onDeleteTransfer = { transferId ->
+                                viewModel.deleteWalletTransfer(transferId)
+                            },
+                            onAllocateLegacyTransaction = { txId, targetWalletId ->
+                                viewModel.allocateLegacyTransaction(txId, targetWalletId)
+                            },
+                            onAllocateLegacyTransactionsBatch = { txIds, targetWalletId ->
+                                viewModel.allocateLegacyTransactionsBatch(txIds, targetWalletId)
+                            },
+                            onDismissMessages = { viewModel.dismissCloudMessages() },
+                            initialSelectedWalletId = walletIdArg,
+                            initialOpenUnallocated = openUnallocatedArg
+                        )
+                    }
+
+                    composable(ROUTE_MODE_SINKRONISASI) {
+                        ModeSinkronisasiScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onToggleDemoMode = { viewModel.setDemoMode(it) },
+                            onResetDemoData = { viewModel.resetDemoData() },
+                            onSyncNow = { viewModel.manualSyncNow() },
+                            onRetryItem = { entityKey -> viewModel.retrySyncItem(entityKey) },
+                            onOpenConflict = { conflict -> activeConflictDialogItem = conflict },
+                            onSwitchToAuthScreen = onSwitchToAuthScreen,
+                            onClearLocalData = { viewModel.clearLocalData() },
+                            onDismissMessages = { viewModel.dismissCloudMessages() }
                         )
                     }
 
@@ -766,7 +863,8 @@ fun TemanBudgetinApp(
                             onDeleteSharedRecord = { famId, recId -> viewModel.deleteSharedRecord(famId, recId) },
                             onDismissMessages = { viewModel.dismissCloudMessages() },
                             onSwitchToAuthScreen = onSwitchToAuthScreen,
-                            onRetrySync = { viewModel.manualSyncNow() }
+                            onRetrySync = { viewModel.manualSyncNow() },
+                            onOpenSyncCenter = { showSyncCenterSheet = true }
                         )
                     }
 
@@ -777,7 +875,9 @@ fun TemanBudgetinApp(
                             onToggleDemoMode = { viewModel.setDemoMode(it) },
                             onSelectFilter = { viewModel.selectTimeFilter(it) },
                             onApplyCustomRange = { start, end -> viewModel.setCustomDateRange(start, end) },
-                            onOpenTransaction = { tx -> openAddTransaction(tx.type, tx.id) }
+                            onOpenTransaction = { tx -> openAddTransaction(tx.type, tx.id) },
+                            onDismissCloudMessages = { viewModel.dismissCloudMessages() },
+                            onRetrySync = { viewModel.manualSyncNow() }
                         )
                     }
 
@@ -822,7 +922,8 @@ fun TemanBudgetinApp(
                             },
                             onDeleteDebt = { viewModel.deleteDebt(it) },
                             onDismissCloudMessages = { viewModel.dismissCloudMessages() },
-                            onRetrySync = { viewModel.manualSyncNow() }
+                            onRetrySync = { viewModel.manualSyncNow() },
+                            onOpenSyncCenter = { showSyncCenterSheet = true }
                         )
                     }
 
@@ -841,7 +942,8 @@ fun TemanBudgetinApp(
                                 viewModel.convertShoppingItemsToExpense(items, accountId, dateDay)
                             },
                             onDismissCloudMessages = { viewModel.dismissCloudMessages() },
-                            onRetrySync = { viewModel.manualSyncNow() }
+                            onRetrySync = { viewModel.manualSyncNow() },
+                            onOpenSyncCenter = { showSyncCenterSheet = true }
                         )
                     }
 
@@ -874,6 +976,7 @@ fun TemanBudgetinApp(
                             isDeviceOnline = uiState.isDeviceOnline,
                             categories = uiState.categories,
                             accounts = uiState.accounts,
+                            wallets = uiState.wallets,
                             debts = uiState.debtSummaries.map { it.debt },
                             onOpenCategories = { navController.navigate(ROUTE_KATEGORI) },
                             onBack = { navController.popBackStack() },

@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.model.RecurrenceFrequency
@@ -18,7 +19,9 @@ data class TransactionEntity(
     val isRecurring: Boolean,
     val recurrenceFrequency: String?,
     val nextDueEpochDay: Long?,
-    val createdAtMillis: Long = System.currentTimeMillis()
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "UNALLOCATED")
+    val walletAllocationStatus: String = WalletAllocationStatus.ALLOCATED
 ) {
     fun toDomain(): Transaction = Transaction(
         id = id,
@@ -33,7 +36,10 @@ data class TransactionEntity(
             runCatching { RecurrenceFrequency.valueOf(it) }.getOrNull()
         },
         nextDueEpochDay = nextDueEpochDay,
-        isDemoData = false
+        isDemoData = false,
+        isWalletAllocated = walletAllocationStatus == WalletAllocationStatus.ALLOCATED &&
+            accountId.isNotBlank() &&
+            accountId != "unallocated"
     )
 
     companion object {
@@ -47,7 +53,12 @@ data class TransactionEntity(
             note = tx.note,
             isRecurring = tx.isRecurring,
             recurrenceFrequency = tx.recurrenceFrequency?.name,
-            nextDueEpochDay = tx.nextDueEpochDay
+            nextDueEpochDay = tx.nextDueEpochDay,
+            walletAllocationStatus = if (tx.isWalletAllocated && tx.accountId.isNotBlank() && tx.accountId != "unallocated") {
+                WalletAllocationStatus.ALLOCATED
+            } else {
+                WalletAllocationStatus.UNALLOCATED
+            }
         )
     }
 }

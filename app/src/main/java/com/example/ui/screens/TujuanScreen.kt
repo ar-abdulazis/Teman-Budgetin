@@ -79,6 +79,7 @@ import com.example.ui.components.ScreenLoadingIndicator
 import com.example.ui.components.SearchInputField
 import com.example.ui.components.SoftNeumorphicCard
 import com.example.ui.components.SoftNeumorphicInset
+import com.example.ui.components.SyncStatusPill
 import com.example.ui.components.matchesDateFilter
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.TabularAmountLarge
@@ -102,6 +103,7 @@ fun TujuanScreen(
     onDeleteGoal: (goalId: String) -> Unit,
     onDismissCloudMessages: () -> Unit = {},
     onRetrySync: () -> Unit = {},
+    onOpenSyncCenter: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val finColors = LocalFinanceColors.current
@@ -474,6 +476,14 @@ fun TujuanScreen(
                                 isDemoMode = uiState.isDemoMode,
                                 isOfflineMode = uiState.isOfflineMode,
                                 isDeviceOnline = uiState.isDeviceOnline,
+                                modifier = Modifier.align(Alignment.CenterVertically)
+                            )
+                            SyncStatusPill(
+                                status = uiState.userProfile.syncStatus,
+                                pendingCount = uiState.userProfile.pendingSyncCount,
+                                failedCount = uiState.userProfile.failedCount,
+                                conflictCount = uiState.userProfile.conflictCount,
+                                onClick = onOpenSyncCenter,
                                 modifier = Modifier.align(Alignment.CenterVertically)
                             )
                         }

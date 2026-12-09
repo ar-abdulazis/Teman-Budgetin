@@ -72,6 +72,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.calculation.DateUtils
 import com.example.calculation.RupiahFormatter
@@ -86,6 +87,7 @@ import com.example.ui.components.CloudFeedbackBanner
 import com.example.ui.components.DataModeBanner
 import com.example.ui.components.DataSourceModePill
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.ExpenseDonutChartCard
 import com.example.ui.components.ScreenLoadingIndicator
 import com.example.ui.components.SoftNeumorphicCard
 import com.example.ui.components.SoftNeumorphicInset
@@ -504,6 +506,18 @@ fun LaporanScreen(
                 }
             }
 
+            // Category Expense Breakdown Donut Chart (moved here for cleaner Dashboard)
+            item {
+                ExpenseDonutChartCard(
+                    slices = report.expenseBreakdowns,
+                    totalExpense = report.totalExpense,
+                    periodLabel = report.periodLabel,
+                    isDemoMode = uiState.isDemoMode,
+                    isOfflineMode = uiState.isOfflineMode,
+                    isDeviceOnline = uiState.isDeviceOnline
+                )
+            }
+
             // SECTION 1: Baseline CSV & PDF Export (Always available for ALL users regardless of email/phone auth)
             item {
                 SoftNeumorphicCard(
@@ -540,7 +554,12 @@ fun LaporanScreen(
                                     .testTag("btn_export_csv")
                             ) {
                                 Icon(Icons.Outlined.Description, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text("Simpan CSV", modifier = Modifier.padding(start = 6.dp))
+                                Text(
+                                    text = "Simpan CSV",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = 6.dp)
+                                )
                             }
                             OutlinedButton(
                                 onClick = {
@@ -584,7 +603,12 @@ fun LaporanScreen(
                                     .testTag("btn_export_pdf")
                             ) {
                                 Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text("Simpan PDF", modifier = Modifier.padding(start = 6.dp))
+                                Text(
+                                    text = "Simpan PDF",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = 6.dp)
+                                )
                             }
                             OutlinedButton(
                                 onClick = {
@@ -661,7 +685,12 @@ fun LaporanScreen(
                                     .testTag("btn_export_excel")
                             ) {
                                 Icon(Icons.Outlined.GridOn, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text("Simpan Excel (.xlsx)", modifier = Modifier.padding(start = 6.dp))
+                                Text(
+                                    text = "Simpan Excel (.xlsx)",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = 6.dp)
+                                )
                             }
                             OutlinedButton(
                                 onClick = {
@@ -819,6 +848,8 @@ fun LaporanScreen(
                                         Icon(Icons.Outlined.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Text(
                                             text = if (uiState.isDeviceOnline) "Ekspor ke Sheets" else "Perlu Internet",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.padding(start = 6.dp)
                                         )
                                     }
