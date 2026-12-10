@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.Summarize
+import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -83,6 +84,7 @@ fun LainnyaScreen(
     onOpenFamily: () -> Unit = {},
     onOpenCategories: () -> Unit = {},
     onOpenAssets: () -> Unit = {},
+    onOpenZakat: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
     onOpenSyncCenter: () -> Unit = {},
     onOpenWallets: () -> Unit = {},
@@ -613,12 +615,49 @@ fun LainnyaScreen(
                                 ) {
                                     Icon(Icons.Outlined.Inventory2, contentDescription = null, tint = finColors.income)
                                     Column {
-                                        Text("Aset & Inventaris Keluarga", style = MaterialTheme.typography.titleSmall)
+                                        Text("Aset & Investasi Keluarga", style = MaterialTheme.typography.titleSmall)
                                         Text(
-                                            text = if (uiState.assets.isEmpty()) {
-                                                "Belum ada aset tercatat • Tetap privat"
+                                            text = if (uiState.assets.isEmpty() && uiState.investmentAccounts.isEmpty()) {
+                                                "Belum ada aset/investasi tercatat • Tetap privat"
                                             } else {
-                                                "${uiState.assets.size} aset • Estimasi ${RupiahFormatter.format(uiState.assets.sumOf { it.currentEstimatedValueRupiah })}"
+                                                "${uiState.assets.size} aset • ${uiState.investmentAccounts.size} rekening investasi"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
+                            }
+                        }
+
+                        SoftNeumorphicCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("menu_open_zakat"),
+                            cornerRadius = 14.dp,
+                            contentPadding = PaddingValues(14.dp),
+                            containerColor = finColors.sunkenSurface,
+                            onClick = onOpenZakat
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Outlined.VolunteerActivism, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Column {
+                                        Text("Estimasi Zakat Penghasilan", style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            text = if (!uiState.zakatConfig.isEnabled) {
+                                                "Opsional & transparan • Nisab diverifikasi manual"
+                                            } else {
+                                                "Estimasi ${RupiahFormatter.format(uiState.zakatSummary.estimatedMonthlyZakatRupiah)} • Dibayar ${RupiahFormatter.format(uiState.zakatSummary.actualPaidThisMonthRupiah)}"
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant

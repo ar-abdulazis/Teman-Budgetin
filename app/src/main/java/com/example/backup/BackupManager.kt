@@ -12,8 +12,14 @@ import com.example.model.DebtItem
 import com.example.model.DebtKind
 import com.example.model.DebtPayment
 import com.example.model.DebtPriority
+import com.example.model.GoalAllocation
 import com.example.model.GoalContribution
 import com.example.model.GoalItem
+import com.example.model.GoalUsage
+import com.example.model.InvestmentAccount
+import com.example.model.InvestmentTransaction
+import com.example.model.InvestmentTransactionKind
+import com.example.model.InvestmentValuation
 import com.example.model.RecurrenceFrequency
 import com.example.model.ResetLogItem
 import com.example.model.ShoppingItem
@@ -23,6 +29,11 @@ import com.example.model.Transaction
 import com.example.model.TransactionNature
 import com.example.model.TransactionResetScope
 import com.example.model.TransactionType
+import com.example.model.Wallet
+import com.example.model.WalletReconciliationLog
+import com.example.model.WalletTransfer
+import com.example.model.WalletType
+import com.example.model.ZakatConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -43,10 +54,19 @@ data class BackupSnapshotData(
     val goalContributions: List<GoalContribution> = emptyList(),
     val shoppingItems: List<ShoppingItem> = emptyList(),
     val assets: List<AssetItem> = emptyList(),
-    val resetLogs: List<ResetLogItem> = emptyList()
+    val resetLogs: List<ResetLogItem> = emptyList(),
+    val wallets: List<Wallet> = emptyList(),
+    val walletTransfers: List<WalletTransfer> = emptyList(),
+    val goalAllocations: List<GoalAllocation> = emptyList(),
+    val goalUsages: List<GoalUsage> = emptyList(),
+    val walletReconciliations: List<WalletReconciliationLog> = emptyList(),
+    val zakatConfig: ZakatConfig? = null,
+    val investmentAccounts: List<InvestmentAccount> = emptyList(),
+    val investmentTransactions: List<InvestmentTransaction> = emptyList(),
+    val investmentValuations: List<InvestmentValuation> = emptyList()
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 2
     }
 }
 
@@ -105,6 +125,8 @@ object BackupManager {
                     put("nature", tx.nature.name)
                     if (tx.linkedDebtId != null) put("linkedDebtId", tx.linkedDebtId)
                     if (tx.linkedGoalId != null) put("linkedGoalId", tx.linkedGoalId)
+                    put("isWalletAllocated", tx.isWalletAllocated)
+                    if (tx.linkedTransferId != null) put("linkedTransferId", tx.linkedTransferId)
                 }
             )
         }
@@ -137,6 +159,8 @@ object BackupManager {
                     if (d.monthlyInterestPercent != null) put("monthlyInterestPercent", d.monthlyInterestPercent)
                     if (d.latePenaltyRupiah != null) put("latePenaltyRupiah", d.latePenaltyRupiah)
                     if (d.minimumPaymentRupiah != null) put("minimumPaymentRupiah", d.minimumPaymentRupiah)
+                    if (d.sourceWalletId != null) put("sourceWalletId", d.sourceWalletId)
+                    if (d.disbursementTransactionId != null) put("disbursementTransactionId", d.disbursementTransactionId)
                 }
             )
         }
@@ -151,6 +175,8 @@ object BackupManager {
                     put("amountRupiah", p.amountRupiah)
                     put("paidDateEpochDay", p.paidDateEpochDay)
                     put("note", p.note)
+                    put("interestOrFeeRupiah", p.interestOrFeeRupiah)
+                    if (p.walletId != null) put("walletId", p.walletId)
                 }
             )
         }
@@ -235,6 +261,165 @@ object BackupManager {
             )
         }
         root.put("resetLogs", logArr)
+
+        val walletArr = JSONArray()
+        data.wallets.filterNot { it.isDemoData }.forEach { w ->
+            walletArr.put(
+                JSONObject().apply {
+                    put("id", w.id)
+                    put("name", w.name)
+                    put("walletType", w.walletType.name)
+                    put("initialBalanceRupiah", w.initialBalanceRupiah)
+                    put("initialBalanceDateEpochDay", w.initialBalanceDateEpochDay)
+                    put("ownerName", w.ownerName)
+                    put("note", w.note)
+                    put("isArchived", w.isArchived)
+                    put("isBuiltIn", w.isBuiltIn)
+                    if (w.lastActualBalanceRupiah != null) put("lastActualBalanceRupiah", w.lastActualBalanceRupiah)
+                    if (w.lastReconciledEpochDay != null) put("lastReconciledEpochDay", w.lastReconciledEpochDay)
+                    if (w.lastReconciledAtMillis != null) put("lastReconciledAtMillis", w.lastReconciledAtMillis)
+                }
+            )
+        }
+        root.put("wallets", walletArr)
+
+        val trfArr = JSONArray()
+        data.walletTransfers.filterNot { it.isDemoData }.forEach { t ->
+            trfArr.put(
+                JSONObject().apply {
+                    put("id", t.id)
+                    put("fromWalletId", t.fromWalletId)
+                    put("toWalletId", t.toWalletId)
+                    put("amountRupiah", t.amountRupiah)
+                    put("dateEpochDay", t.dateEpochDay)
+                    put("note", t.note)
+                    put("createdAtMillis", t.createdAtMillis)
+                    put("feeRupiah", t.feeRupiah)
+                    if (t.feeTransactionId != null) put("feeTransactionId", t.feeTransactionId)
+                    if (t.linkedGoalId != null) put("linkedGoalId", t.linkedGoalId)
+                }
+            )
+        }
+        root.put("walletTransfers", trfArr)
+
+        val allocArr = JSONArray()
+        data.goalAllocations.filterNot { it.isDemoData }.forEach { ga ->
+            allocArr.put(
+                JSONObject().apply {
+                    put("id", ga.id)
+                    put("goalId", ga.goalId)
+                    put("walletId", ga.walletId)
+                    put("amountRupiah", ga.amountRupiah)
+                    put("dateEpochDay", ga.dateEpochDay)
+                    put("note", ga.note)
+                    put("createdAtMillis", ga.createdAtMillis)
+                }
+            )
+        }
+        root.put("goalAllocations", allocArr)
+
+        val usageArr = JSONArray()
+        data.goalUsages.filterNot { it.isDemoData }.forEach { gu ->
+            usageArr.put(
+                JSONObject().apply {
+                    put("id", gu.id)
+                    put("goalId", gu.goalId)
+                    put("walletId", gu.walletId)
+                    put("amountRupiah", gu.amountRupiah)
+                    put("dateEpochDay", gu.dateEpochDay)
+                    put("note", gu.note)
+                    if (gu.linkedTransactionId != null) put("linkedTransactionId", gu.linkedTransactionId)
+                    put("createdAtMillis", gu.createdAtMillis)
+                }
+            )
+        }
+        root.put("goalUsages", usageArr)
+
+        val recArr = JSONArray()
+        data.walletReconciliations.filterNot { it.isDemoData }.forEach { r ->
+            recArr.put(
+                JSONObject().apply {
+                    put("id", r.id)
+                    put("walletId", r.walletId)
+                    put("ledgerBalanceRupiah", r.ledgerBalanceRupiah)
+                    put("actualBalanceRupiah", r.actualBalanceRupiah)
+                    put("discrepancyRupiah", r.discrepancyRupiah)
+                    put("reason", r.reason)
+                    if (r.adjustmentTransactionId != null) put("adjustmentTransactionId", r.adjustmentTransactionId)
+                    put("checkedDateEpochDay", r.checkedDateEpochDay)
+                    put("createdAtMillis", r.createdAtMillis)
+                }
+            )
+        }
+        root.put("walletReconciliations", recArr)
+
+        data.zakatConfig?.let { z ->
+            root.put(
+                "zakatConfig",
+                JSONObject().apply {
+                    put("isEnabled", z.isEnabled)
+                    put("nisabAnnualRupiah", z.nisabAnnualRupiah)
+                    put("nisabReferenceYear", z.nisabReferenceYear)
+                    put("nisabSourceLabel", z.nisabSourceLabel)
+                    put("nisabSourceUrl", z.nisabSourceUrl)
+                    if (z.nisabUpdatedEpochDay != null) put("nisabUpdatedEpochDay", z.nisabUpdatedEpochDay)
+                    put("isNisabVerified", z.isNisabVerified)
+                    put("salaryCategoryIds", JSONArray(z.salaryCategoryIds))
+                    put("virtualEarmarkedRupiah", z.virtualEarmarkedRupiah)
+                    put("updatedAtMillis", z.updatedAtMillis)
+                }
+            )
+        }
+
+        val invAccArr = JSONArray()
+        data.investmentAccounts.filterNot { it.isDemoData }.forEach { ia ->
+            invAccArr.put(
+                JSONObject().apply {
+                    put("id", ia.id)
+                    put("name", ia.name)
+                    put("providerName", ia.providerName)
+                    put("instrumentType", ia.instrumentType)
+                    put("note", ia.note)
+                    put("isArchived", ia.isArchived)
+                    put("createdAtMillis", ia.createdAtMillis)
+                }
+            )
+        }
+        root.put("investmentAccounts", invAccArr)
+
+        val invTxArr = JSONArray()
+        data.investmentTransactions.filterNot { it.isDemoData }.forEach { itx ->
+            invTxArr.put(
+                JSONObject().apply {
+                    put("id", itx.id)
+                    put("investmentAccountId", itx.investmentAccountId)
+                    put("walletId", itx.walletId)
+                    put("kind", itx.kind.name)
+                    put("amountRupiah", itx.amountRupiah)
+                    put("feeRupiah", itx.feeRupiah)
+                    if (itx.feeTransactionId != null) put("feeTransactionId", itx.feeTransactionId)
+                    put("dateEpochDay", itx.dateEpochDay)
+                    put("note", itx.note)
+                    put("createdAtMillis", itx.createdAtMillis)
+                }
+            )
+        }
+        root.put("investmentTransactions", invTxArr)
+
+        val invValArr = JSONArray()
+        data.investmentValuations.filterNot { it.isDemoData }.forEach { iv ->
+            invValArr.put(
+                JSONObject().apply {
+                    put("id", iv.id)
+                    put("investmentAccountId", iv.investmentAccountId)
+                    put("valuationRupiah", iv.valuationRupiah)
+                    put("dateEpochDay", iv.dateEpochDay)
+                    put("sourceNote", iv.sourceNote)
+                    put("createdAtMillis", iv.createdAtMillis)
+                }
+            )
+        }
+        root.put("investmentValuations", invValArr)
 
         return root.toString(2)
     }
@@ -336,7 +521,9 @@ object BackupManager {
                             nature = runCatching { TransactionNature.valueOf(o.optString("nature")) }
                                 .getOrDefault(TransactionNature.STANDARD),
                             linkedDebtId = o.optString("linkedDebtId", "").takeIf { it.isNotBlank() },
-                            linkedGoalId = o.optString("linkedGoalId", "").takeIf { it.isNotBlank() }
+                            linkedGoalId = o.optString("linkedGoalId", "").takeIf { it.isNotBlank() },
+                            isWalletAllocated = o.optBoolean("isWalletAllocated", true),
+                            linkedTransferId = o.optString("linkedTransferId", "").takeIf { it.isNotBlank() }
                         )
                     )
                 }
@@ -377,7 +564,9 @@ object BackupManager {
                                 .getOrDefault(DebtPriority.MEDIUM),
                             monthlyInterestPercent = if (o.has("monthlyInterestPercent") && !o.isNull("monthlyInterestPercent")) o.optDouble("monthlyInterestPercent") else null,
                             latePenaltyRupiah = if (o.has("latePenaltyRupiah") && !o.isNull("latePenaltyRupiah")) o.optLong("latePenaltyRupiah") else null,
-                            minimumPaymentRupiah = if (o.has("minimumPaymentRupiah") && !o.isNull("minimumPaymentRupiah")) o.optLong("minimumPaymentRupiah") else null
+                            minimumPaymentRupiah = if (o.has("minimumPaymentRupiah") && !o.isNull("minimumPaymentRupiah")) o.optLong("minimumPaymentRupiah") else null,
+                            sourceWalletId = o.optString("sourceWalletId", "").takeIf { it.isNotBlank() },
+                            disbursementTransactionId = o.optString("disbursementTransactionId", "").takeIf { it.isNotBlank() }
                         )
                     )
                 }
@@ -398,7 +587,9 @@ object BackupManager {
                             amountRupiah = amt,
                             paidDateEpochDay = o.optLong("paidDateEpochDay", DateUtils.todayEpochDay()),
                             note = o.optString("note", ""),
-                            isDemoData = false
+                            isDemoData = false,
+                            interestOrFeeRupiah = o.optLong("interestOrFeeRupiah", 0L),
+                            walletId = o.optString("walletId", "").takeIf { it.isNotBlank() }
                         )
                     )
                 }
@@ -518,6 +709,230 @@ object BackupManager {
                 }
             }
 
+            val wallets = buildList {
+                val arr = root.optJSONArray("wallets") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id", "").trim()
+                    val name = o.optString("name", "").trim()
+                    if (id.isBlank() || name.isBlank()) continue
+                    add(
+                        Wallet(
+                            id = id,
+                            name = name,
+                            walletType = runCatching { WalletType.valueOf(o.optString("walletType")) }
+                                .getOrDefault(WalletType.CUSTOM),
+                            initialBalanceRupiah = o.optLong("initialBalanceRupiah", 0L),
+                            initialBalanceDateEpochDay = o.optLong("initialBalanceDateEpochDay", DateUtils.todayEpochDay()),
+                            ownerName = o.optString("ownerName", ""),
+                            note = o.optString("note", ""),
+                            isArchived = o.optBoolean("isArchived", false),
+                            isBuiltIn = o.optBoolean("isBuiltIn", false),
+                            isDemoData = false,
+                            lastActualBalanceRupiah = if (o.has("lastActualBalanceRupiah") && !o.isNull("lastActualBalanceRupiah")) o.optLong("lastActualBalanceRupiah") else null,
+                            lastReconciledEpochDay = if (o.has("lastReconciledEpochDay") && !o.isNull("lastReconciledEpochDay")) o.optLong("lastReconciledEpochDay") else null,
+                            lastReconciledAtMillis = if (o.has("lastReconciledAtMillis") && !o.isNull("lastReconciledAtMillis")) o.optLong("lastReconciledAtMillis") else null
+                        )
+                    )
+                }
+            }
+
+            val walletTransfers = buildList {
+                val arr = root.optJSONArray("walletTransfers") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id", "").trim()
+                    val fromId = o.optString("fromWalletId", "").trim()
+                    val toId = o.optString("toWalletId", "").trim()
+                    val amt = o.optLong("amountRupiah", 0L)
+                    if (id.isBlank() || fromId.isBlank() || toId.isBlank() || amt <= 0L) continue
+                    add(
+                        WalletTransfer(
+                            id = id,
+                            fromWalletId = fromId,
+                            toWalletId = toId,
+                            amountRupiah = amt,
+                            dateEpochDay = o.optLong("dateEpochDay", DateUtils.todayEpochDay()),
+                            note = o.optString("note", ""),
+                            isDemoData = false,
+                            createdAtMillis = o.optLong("createdAtMillis", System.currentTimeMillis()),
+                            feeRupiah = o.optLong("feeRupiah", 0L),
+                            feeTransactionId = o.optString("feeTransactionId", "").takeIf { it.isNotBlank() },
+                            linkedGoalId = o.optString("linkedGoalId", "").takeIf { it.isNotBlank() }
+                        )
+                    )
+                }
+            }
+
+            val goalAllocations = buildList {
+                val arr = root.optJSONArray("goalAllocations") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id", "").trim()
+                    val goalId = o.optString("goalId", "").trim()
+                    val walletId = o.optString("walletId", "").trim()
+                    val amt = o.optLong("amountRupiah", 0L)
+                    if (id.isBlank() || goalId.isBlank() || walletId.isBlank() || amt <= 0L) continue
+                    add(
+                        GoalAllocation(
+                            id = id,
+                            goalId = goalId,
+                            walletId = walletId,
+                            amountRupiah = amt,
+                            dateEpochDay = o.optLong("dateEpochDay", DateUtils.todayEpochDay()),
+                            note = o.optString("note", ""),
+                            isDemoData = false,
+                            createdAtMillis = o.optLong("createdAtMillis", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+
+            val goalUsages = buildList {
+                val arr = root.optJSONArray("goalUsages") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id", "").trim()
+                    val goalId = o.optString("goalId", "").trim()
+                    val walletId = o.optString("walletId", "").trim()
+                    val amt = o.optLong("amountRupiah", 0L)
+                    if (id.isBlank() || goalId.isBlank() || walletId.isBlank() || amt <= 0L) continue
+                    add(
+                        GoalUsage(
+                            id = id,
+                            goalId = goalId,
+                            walletId = walletId,
+                            amountRupiah = amt,
+                            dateEpochDay = o.optLong("dateEpochDay", DateUtils.todayEpochDay()),
+                            note = o.optString("note", ""),
+                            linkedTransactionId = o.optString("linkedTransactionId", "").takeIf { it.isNotBlank() },
+                            isDemoData = false,
+                            createdAtMillis = o.optLong("createdAtMillis", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+
+            val walletReconciliations = buildList {
+                val arr = root.optJSONArray("walletReconciliations") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id", "").trim()
+                    val walletId = o.optString("walletId", "").trim()
+                    if (id.isBlank() || walletId.isBlank()) continue
+                    add(
+                        WalletReconciliationLog(
+                            id = id,
+                            walletId = walletId,
+                            ledgerBalanceRupiah = o.optLong("ledgerBalanceRupiah", 0L),
+                            actualBalanceRupiah = o.optLong("actualBalanceRupiah", 0L),
+                            discrepancyRupiah = o.optLong("discrepancyRupiah", 0L),
+                            reason = o.optString("reason", ""),
+                            adjustmentTransactionId = o.optString("adjustmentTransactionId", "").takeIf { it.isNotBlank() },
+                            checkedDateEpochDay = o.optLong("checkedDateEpochDay", DateUtils.todayEpochDay()),
+                            createdAtMillis = o.optLong("createdAtMillis", System.currentTimeMillis()),
+                            isDemoData = false
+                        )
+                    )
+                }
+            }
+
+            val zakatObj = root.optJSONObject("zakatConfig")
+            val zakatConfig = zakatObj?.let { zo ->
+                val catIdsArr = zo.optJSONArray("salaryCategoryIds")
+                val catIds = buildList {
+                    if (catIdsArr != null) {
+                        for (i in 0 until catIdsArr.length()) {
+                            val cid = catIdsArr.optString(i, "").trim()
+                            if (cid.isNotBlank()) add(cid)
+                        }
+                    }
+                }.ifEmpty { listOf("cat_salary") }
+                ZakatConfig(
+                    isEnabled = zo.optBoolean("isEnabled", false),
+                    nisabAnnualRupiah = zo.optLong("nisabAnnualRupiah", 0L),
+                    nisabReferenceYear = zo.optInt("nisabReferenceYear", 2026),
+                    nisabSourceLabel = zo.optString("nisabSourceLabel", "Belum diverifikasi pengguna"),
+                    nisabSourceUrl = zo.optString("nisabSourceUrl", "https://baznas.go.id/zakat-penghasilan"),
+                    nisabUpdatedEpochDay = if (zo.has("nisabUpdatedEpochDay") && !zo.isNull("nisabUpdatedEpochDay")) zo.optLong("nisabUpdatedEpochDay") else null,
+                    isNisabVerified = zo.optBoolean("isNisabVerified", false),
+                    salaryCategoryIds = catIds,
+                    virtualEarmarkedRupiah = zo.optLong("virtualEarmarkedRupiah", 0L),
+                    updatedAtMillis = zo.optLong("updatedAtMillis", 0L)
+                )
+            }
+
+            val investmentAccounts = buildList {
+                val arr = root.optJSONArray("investmentAccounts") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id", "").trim()
+                    val name = o.optString("name", "").trim()
+                    if (id.isBlank() || name.isBlank()) continue
+                    add(
+                        InvestmentAccount(
+                            id = id,
+                            name = name,
+                            providerName = o.optString("providerName", ""),
+                            instrumentType = o.optString("instrumentType", "Lainnya"),
+                            note = o.optString("note", ""),
+                            isArchived = o.optBoolean("isArchived", false),
+                            isDemoData = false,
+                            createdAtMillis = o.optLong("createdAtMillis", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+
+            val investmentTransactions = buildList {
+                val arr = root.optJSONArray("investmentTransactions") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id", "").trim()
+                    val accId = o.optString("investmentAccountId", "").trim()
+                    val walletId = o.optString("walletId", "").trim()
+                    val amt = o.optLong("amountRupiah", 0L)
+                    if (id.isBlank() || accId.isBlank() || walletId.isBlank() || amt <= 0L) continue
+                    add(
+                        InvestmentTransaction(
+                            id = id,
+                            investmentAccountId = accId,
+                            walletId = walletId,
+                            kind = runCatching { InvestmentTransactionKind.valueOf(o.optString("kind")) }
+                                .getOrDefault(InvestmentTransactionKind.DEPOSIT),
+                            amountRupiah = amt,
+                            feeRupiah = o.optLong("feeRupiah", 0L),
+                            feeTransactionId = o.optString("feeTransactionId", "").takeIf { it.isNotBlank() },
+                            dateEpochDay = o.optLong("dateEpochDay", DateUtils.todayEpochDay()),
+                            note = o.optString("note", ""),
+                            isDemoData = false,
+                            createdAtMillis = o.optLong("createdAtMillis", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+
+            val investmentValuations = buildList {
+                val arr = root.optJSONArray("investmentValuations") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id", "").trim()
+                    val accId = o.optString("investmentAccountId", "").trim()
+                    if (id.isBlank() || accId.isBlank()) continue
+                    add(
+                        InvestmentValuation(
+                            id = id,
+                            investmentAccountId = accId,
+                            valuationRupiah = o.optLong("valuationRupiah", 0L),
+                            dateEpochDay = o.optLong("dateEpochDay", DateUtils.todayEpochDay()),
+                            sourceNote = o.optString("sourceNote", ""),
+                            isDemoData = false,
+                            createdAtMillis = o.optLong("createdAtMillis", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+
             BackupSnapshotData(
                 schemaVersion = schemaVersion,
                 exportedAtMillis = root.optLong("exportedAtMillis", System.currentTimeMillis()),
@@ -534,7 +949,16 @@ object BackupManager {
                 goalContributions = goalContributions,
                 shoppingItems = shoppingItems,
                 assets = assets,
-                resetLogs = resetLogs
+                resetLogs = resetLogs,
+                wallets = wallets,
+                walletTransfers = walletTransfers,
+                goalAllocations = goalAllocations,
+                goalUsages = goalUsages,
+                walletReconciliations = walletReconciliations,
+                zakatConfig = zakatConfig,
+                investmentAccounts = investmentAccounts,
+                investmentTransactions = investmentTransactions,
+                investmentValuations = investmentValuations
             )
         }
     }

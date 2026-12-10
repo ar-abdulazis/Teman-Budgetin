@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -87,6 +89,7 @@ private enum class AuthStep {
     EMAIL_LINK
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AuthScreen(
     isCheckingAutoSignIn: Boolean,
@@ -417,7 +420,7 @@ fun AuthScreen(
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(52.dp)
+                                        .heightIn(min = 52.dp)
                                         .testTag("btn_google_sign_in")
                                 ) {
                                     if (isSigningIn || isCheckingAutoSignIn) {
@@ -449,7 +452,7 @@ fun AuthScreen(
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(50.dp)
+                                        .heightIn(min = 50.dp)
                                         .testTag("btn_auth_open_email_link")
                                 ) {
                                     Icon(Icons.Outlined.Email, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -470,7 +473,7 @@ fun AuthScreen(
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(50.dp)
+                                            .heightIn(min = 50.dp)
                                             .testTag("btn_auth_open_login")
                                     ) {
                                         Icon(Icons.Outlined.Person, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -487,7 +490,7 @@ fun AuthScreen(
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(50.dp)
+                                            .heightIn(min = 50.dp)
                                             .testTag("btn_auth_open_register")
                                     ) {
                                         Icon(Icons.Outlined.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -504,7 +507,7 @@ fun AuthScreen(
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(50.dp)
+                                        .heightIn(min = 50.dp)
                                         .testTag("btn_auth_offline_mode")
                                 ) {
                                     Icon(Icons.Outlined.CloudOff, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -597,24 +600,31 @@ fun AuthScreen(
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(50.dp)
+                                        .heightIn(min = 50.dp)
                                         .testTag("btn_submit_username_login")
                                 ) {
                                     Text("Masuk dengan Username")
                                 }
 
-                                Row(
+                                FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    TextButton(onClick = { showRecoveryInfoDialog = true }) {
+                                    TextButton(
+                                        onClick = { showRecoveryInfoDialog = true },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
                                         Text("Lupa password?")
                                     }
-                                    TextButton(onClick = {
-                                        errorMessage = null
-                                        infoMessage = null
-                                        step = AuthStep.REGISTER_USERNAME
-                                    }) {
+                                    TextButton(
+                                        onClick = {
+                                            errorMessage = null
+                                            infoMessage = null
+                                            step = AuthStep.REGISTER_USERNAME
+                                        },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
                                         Text("Belum punya akun? Daftar")
                                     }
                                 }
@@ -876,7 +886,7 @@ fun AuthScreen(
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(48.dp)
+                                            .heightIn(min = 48.dp)
                                             .testTag("btn_verify_email_link")
                                     ) {
                                         Text("Verifikasi & Masuk Sekarang")

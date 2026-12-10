@@ -47,7 +47,13 @@ object ReportBuilder {
                 TransactionNature.STANDARD -> tx.type.label
                 TransactionNature.LOAN_RECEIPT -> "Penerimaan Pinjaman"
                 TransactionNature.DEBT_PAYMENT -> "Pembayaran Utang/Piutang"
+                TransactionNature.RECEIVABLE_DISBURSEMENT -> "Pemberian Piutang"
+                TransactionNature.RECEIVABLE_INTEREST -> "Bunga / Biaya Piutang"
                 TransactionNature.GOAL_TRANSFER -> "Setoran Transfer Target"
+                TransactionNature.GOAL_SPEND -> "Penggunaan Dana Target"
+                TransactionNature.ZAKAT_PAYMENT -> "Pembayaran Zakat"
+                TransactionNature.INVESTMENT_DEPOSIT -> "Setoran Investasi"
+                TransactionNature.RECONCILIATION_ADJUSTMENT -> "Penyesuaian Rekonsiliasi"
             }
             ReportTransactionRow(
                 id = tx.id,

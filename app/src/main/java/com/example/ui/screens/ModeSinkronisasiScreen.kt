@@ -231,7 +231,7 @@ fun ModeSinkronisasiScreen(
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Science,
@@ -338,15 +338,15 @@ fun ModeSinkronisasiScreen(
                             .testTag("mode_sync_status_summary_card")
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
                                 ) {
                                     Icon(
                                         imageVector = statusIcon,
@@ -436,9 +436,10 @@ fun ModeSinkronisasiScreen(
                             }
 
                             if (!uiState.isDemoMode) {
-                                Row(
+                                FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     if (uiState.isOfflineMode) {
                                         Button(
@@ -446,6 +447,7 @@ fun ModeSinkronisasiScreen(
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier
                                                 .weight(1f)
+                                                .widthIn(min = 180.dp)
                                                 .heightIn(min = 48.dp)
                                                 .testTag("mode_sync_btn_auth")
                                         ) {
@@ -458,6 +460,7 @@ fun ModeSinkronisasiScreen(
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier
                                                 .weight(1f)
+                                                .widthIn(min = 180.dp)
                                                 .heightIn(min = 48.dp)
                                                 .testTag("mode_sync_btn_sync_now")
                                         ) {
@@ -598,14 +601,14 @@ fun ModeSinkronisasiScreen(
                             contentPadding = PaddingValues(12.dp)
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(
+                                FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Column(
                                         modifier = Modifier
-                                            .weight(1f)
+                                            .weight(1f, fill = false)
                                             .padding(end = 8.dp)
                                     ) {
                                         Text(

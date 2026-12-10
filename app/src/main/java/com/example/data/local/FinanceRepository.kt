@@ -6,13 +6,20 @@ import com.example.model.BudgetItem
 import com.example.model.Category
 import com.example.model.DebtItem
 import com.example.model.DebtPayment
+import com.example.model.GoalAllocation
 import com.example.model.GoalContribution
 import com.example.model.GoalItem
+import com.example.model.GoalUsage
+import com.example.model.InvestmentAccount
+import com.example.model.InvestmentTransaction
+import com.example.model.InvestmentValuation
 import com.example.model.ResetLogItem
 import com.example.model.ShoppingItem
 import com.example.model.Transaction
 import com.example.model.Wallet
+import com.example.model.WalletReconciliationLog
 import com.example.model.WalletTransfer
+import com.example.model.ZakatConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -30,7 +37,12 @@ class FinanceRepository(
     private val syncMetadataDao: SyncMetadataDao? = null,
     private val localProfileDao: LocalProfileDao? = null,
     private val walletDao: WalletDao? = null,
-    private val walletTransferDao: WalletTransferDao? = null
+    private val walletTransferDao: WalletTransferDao? = null,
+    private val goalAllocationDao: GoalAllocationDao? = null,
+    private val goalUsageDao: GoalUsageDao? = null,
+    private val walletReconciliationDao: WalletReconciliationDao? = null,
+    private val zakatSettingsDao: ZakatSettingsDao? = null,
+    private val investmentDao: InvestmentDao? = null
 ) {
     constructor(db: TemanBudgetinDatabase) : this(
         transactionDao = db.transactionDao(),
@@ -45,7 +57,12 @@ class FinanceRepository(
         syncMetadataDao = db.syncMetadataDao(),
         localProfileDao = db.localProfileDao(),
         walletDao = db.walletDao(),
-        walletTransferDao = db.walletTransferDao()
+        walletTransferDao = db.walletTransferDao(),
+        goalAllocationDao = db.goalAllocationDao(),
+        goalUsageDao = db.goalUsageDao(),
+        walletReconciliationDao = db.walletReconciliationDao(),
+        zakatSettingsDao = db.zakatSettingsDao(),
+        investmentDao = db.investmentDao()
     )
 
     val localTransactions: Flow<List<Transaction>> =
@@ -118,6 +135,41 @@ class FinanceRepository(
 
     val localWalletTransfers: Flow<List<WalletTransfer>> =
         walletTransferDao?.observeAllTransfers()?.map { entities ->
+            entities.map { it.toDomain() }
+        } ?: flowOf(emptyList())
+
+    val localGoalAllocations: Flow<List<GoalAllocation>> =
+        goalAllocationDao?.observeAllGoalAllocations()?.map { entities ->
+            entities.map { it.toDomain() }
+        } ?: flowOf(emptyList())
+
+    val localGoalUsages: Flow<List<GoalUsage>> =
+        goalUsageDao?.observeAllGoalUsages()?.map { entities ->
+            entities.map { it.toDomain() }
+        } ?: flowOf(emptyList())
+
+    val localWalletReconciliations: Flow<List<WalletReconciliationLog>> =
+        walletReconciliationDao?.observeAllReconciliations()?.map { entities ->
+            entities.map { it.toDomain() }
+        } ?: flowOf(emptyList())
+
+    val localZakatConfig: Flow<ZakatConfig> =
+        zakatSettingsDao?.observeSettings()?.map { entity ->
+            entity?.toDomain() ?: ZakatConfig()
+        } ?: flowOf(ZakatConfig())
+
+    val localInvestmentAccounts: Flow<List<InvestmentAccount>> =
+        investmentDao?.observeAllAccounts()?.map { entities ->
+            entities.map { it.toDomain() }
+        } ?: flowOf(emptyList())
+
+    val localInvestmentTransactions: Flow<List<InvestmentTransaction>> =
+        investmentDao?.observeAllTransactions()?.map { entities ->
+            entities.map { it.toDomain() }
+        } ?: flowOf(emptyList())
+
+    val localInvestmentValuations: Flow<List<InvestmentValuation>> =
+        investmentDao?.observeAllValuations()?.map { entities ->
             entities.map { it.toDomain() }
         } ?: flowOf(emptyList())
 
@@ -213,14 +265,16 @@ class FinanceRepository(
         txId: String,
         nature: com.example.model.TransactionNature,
         linkedDebtId: String? = null,
-        linkedGoalId: String? = null
+        linkedGoalId: String? = null,
+        linkedTransferId: String? = null
     ) {
         metadataDao?.upsertTransactionMetadata(
             TransactionMetadataEntity(
                 txId = txId,
                 nature = nature.name,
                 linkedDebtId = linkedDebtId,
-                linkedGoalId = linkedGoalId
+                linkedGoalId = linkedGoalId,
+                linkedTransferId = linkedTransferId
             )
         )
     }
@@ -245,7 +299,9 @@ class FinanceRepository(
                 priority = debt.priority.name,
                 monthlyInterestPercent = debt.monthlyInterestPercent,
                 latePenaltyRupiah = debt.latePenaltyRupiah,
-                minimumPaymentRupiah = debt.minimumPaymentRupiah
+                minimumPaymentRupiah = debt.minimumPaymentRupiah,
+                sourceWalletId = debt.sourceWalletId,
+                disbursementTxId = debt.disbursementTransactionId
             )
         )
     }
@@ -328,12 +384,80 @@ class FinanceRepository(
 
     suspend fun deleteGoal(goalId: String) {
         goalDao.deleteContributionsForGoal(goalId)
+        goalAllocationDao?.deleteAllocationsForGoal(goalId)
+        goalUsageDao?.deleteUsagesForGoal(goalId)
         goalDao.deleteGoalById(goalId)
         syncMetadataDao?.deleteByKey(SyncMetadataEntity.key(SyncEntityType.GOAL, goalId))
     }
 
     suspend fun upsertGoalContribution(contribution: GoalContribution) {
         goalDao.upsertContribution(GoalContributionEntity.fromDomain(contribution))
+    }
+
+    suspend fun upsertGoalAllocation(allocation: GoalAllocation) {
+        goalAllocationDao?.upsertGoalAllocation(GoalAllocationEntity.fromDomain(allocation))
+    }
+
+    suspend fun deleteGoalAllocation(id: String) {
+        goalAllocationDao?.deleteGoalAllocationById(id)
+    }
+
+    suspend fun upsertGoalUsage(usage: GoalUsage) {
+        goalUsageDao?.upsertGoalUsage(GoalUsageEntity.fromDomain(usage))
+    }
+
+    suspend fun deleteGoalUsage(id: String) {
+        goalUsageDao?.deleteGoalUsageById(id)
+    }
+
+    suspend fun recordWalletReconciliation(
+        walletId: String,
+        actualBalanceRupiah: Long,
+        checkedDateEpochDay: Long,
+        log: WalletReconciliationLog
+    ) {
+        val now = System.currentTimeMillis()
+        walletDao?.updateReconciliationStatus(
+            walletId = walletId,
+            actualBalanceRupiah = actualBalanceRupiah,
+            checkedEpochDay = checkedDateEpochDay,
+            checkedAtMillis = now
+        )
+        walletReconciliationDao?.upsertReconciliation(WalletReconciliationEntity.fromDomain(log))
+    }
+
+    suspend fun upsertWalletReconciliationLog(log: WalletReconciliationLog) {
+        walletReconciliationDao?.upsertReconciliation(WalletReconciliationEntity.fromDomain(log))
+    }
+
+    suspend fun upsertZakatConfig(config: ZakatConfig) {
+        zakatSettingsDao?.upsertSettings(ZakatSettingsEntity.fromDomain(config))
+    }
+
+    suspend fun upsertInvestmentAccount(account: InvestmentAccount) {
+        investmentDao?.upsertAccount(InvestmentAccountEntity.fromDomain(account))
+    }
+
+    suspend fun deleteInvestmentAccount(accountId: String) {
+        investmentDao?.deleteTransactionsForAccount(accountId)
+        investmentDao?.deleteValuationsForAccount(accountId)
+        investmentDao?.deleteAccountById(accountId)
+    }
+
+    suspend fun upsertInvestmentTransaction(tx: InvestmentTransaction) {
+        investmentDao?.upsertTransaction(InvestmentTransactionEntity.fromDomain(tx))
+    }
+
+    suspend fun deleteInvestmentTransaction(txId: String) {
+        investmentDao?.deleteTransactionById(txId)
+    }
+
+    suspend fun upsertInvestmentValuation(valuation: InvestmentValuation) {
+        investmentDao?.upsertValuation(InvestmentValuationEntity.fromDomain(valuation))
+    }
+
+    suspend fun deleteInvestmentValuation(valuationId: String) {
+        investmentDao?.deleteValuationById(valuationId)
     }
 
     suspend fun upsertShoppingItem(item: ShoppingItem) {
@@ -363,5 +487,12 @@ class FinanceRepository(
         assetDao?.deleteAllAssets()
         resetLogDao?.deleteAllResetLogs()
         walletTransferDao?.deleteAllTransfers()
+        goalAllocationDao?.deleteAllGoalAllocations()
+        goalUsageDao?.deleteAllGoalUsages()
+        walletReconciliationDao?.deleteAllReconciliations()
+        zakatSettingsDao?.deleteAllSettings()
+        investmentDao?.deleteAllTransactions()
+        investmentDao?.deleteAllValuations()
+        investmentDao?.deleteAllAccounts()
     }
 }

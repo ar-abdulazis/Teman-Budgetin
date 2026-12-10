@@ -12,6 +12,7 @@ import com.example.calculation.ReportBuilder
 import com.example.calculation.RuleAnalysisCalculator
 import com.example.calculation.TransactionResetHelper
 import com.example.calculation.TransactionValidator
+import com.example.calculation.ZakatCalculator
 import com.example.data.SampleFinanceData
 import com.example.data.local.AppPreferences
 import com.example.data.local.DebtMetadataEntity
@@ -47,9 +48,16 @@ import com.example.model.DebtSummaryItem
 import com.example.model.FamilyGroup
 import com.example.model.FamilyInvitation
 import com.example.model.FinancialReport
+import com.example.model.GoalAllocation
 import com.example.model.GoalContribution
 import com.example.model.GoalItem
 import com.example.model.GoalSummaryItem
+import com.example.model.GoalUsage
+import com.example.model.InvestmentAccount
+import com.example.model.InvestmentAccountSummary
+import com.example.model.InvestmentTransaction
+import com.example.model.InvestmentTransactionKind
+import com.example.model.InvestmentValuation
 import com.example.model.LocalDataMergeSummary
 import com.example.model.RecurrenceFrequency
 import com.example.model.RecurringDueProposal
@@ -73,8 +81,11 @@ import com.example.model.UnallocatedSummary
 import com.example.model.UserProfileState
 import com.example.model.Wallet
 import com.example.model.WalletBalanceItem
+import com.example.model.WalletReconciliationLog
 import com.example.model.WalletTransfer
 import com.example.model.WalletType
+import com.example.model.ZakatConfig
+import com.example.model.ZakatSummary
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -191,7 +202,21 @@ data class MainUiState(
         transfers = emptyList()
     ),
     val unallocatedSummary: UnallocatedSummary = UnallocatedSummary(),
-    val unallocatedTransactions: List<Transaction> = emptyList()
+    val unallocatedTransactions: List<Transaction> = emptyList(),
+    val goalAllocations: List<GoalAllocation> = emptyList(),
+    val goalUsages: List<GoalUsage> = emptyList(),
+    val walletReconciliations: List<WalletReconciliationLog> = emptyList(),
+    val zakatConfig: ZakatConfig = ZakatConfig(),
+    val zakatSummary: ZakatSummary = ZakatCalculator.calculate(
+        config = ZakatConfig(),
+        transactions = emptyList(),
+        categories = SampleFinanceData.defaultCategories,
+        referenceDay = DateUtils.todayEpochDay()
+    ),
+    val investmentAccounts: List<InvestmentAccount> = emptyList(),
+    val investmentTransactions: List<InvestmentTransaction> = emptyList(),
+    val investmentValuations: List<InvestmentValuation> = emptyList(),
+    val investmentSummaries: List<InvestmentAccountSummary> = emptyList()
 )
 
 private data class UiControlState(
@@ -242,7 +267,14 @@ private data class FinanceDataBundle(
     val assets: List<AssetItem> = emptyList(),
     val resetLogs: List<ResetLogItem> = emptyList(),
     val wallets: List<Wallet> = SampleFinanceData.defaultBuiltInWallets(),
-    val walletTransfers: List<WalletTransfer> = emptyList()
+    val walletTransfers: List<WalletTransfer> = emptyList(),
+    val goalAllocations: List<GoalAllocation> = emptyList(),
+    val goalUsages: List<GoalUsage> = emptyList(),
+    val walletReconciliations: List<WalletReconciliationLog> = emptyList(),
+    val zakatConfig: ZakatConfig = ZakatConfig(),
+    val investmentAccounts: List<InvestmentAccount> = emptyList(),
+    val investmentTransactions: List<InvestmentTransaction> = emptyList(),
+    val investmentValuations: List<InvestmentValuation> = emptyList()
 )
 
 private data class LocalEnrichmentBundle(
@@ -255,11 +287,22 @@ private data class LocalEnrichmentBundle(
     val walletTransfers: List<WalletTransfer> = emptyList()
 )
 
+private data class LocalV6Bundle(
+    val goalAllocations: List<GoalAllocation> = emptyList(),
+    val goalUsages: List<GoalUsage> = emptyList(),
+    val walletReconciliations: List<WalletReconciliationLog> = emptyList(),
+    val zakatConfig: ZakatConfig = ZakatConfig(),
+    val investmentAccounts: List<InvestmentAccount> = emptyList(),
+    val investmentTransactions: List<InvestmentTransaction> = emptyList(),
+    val investmentValuations: List<InvestmentValuation> = emptyList()
+)
+
 private data class LocalFullBundle(
     val core: FinanceDataBundle = FinanceDataBundle(),
     val enrich: LocalEnrichmentBundle = LocalEnrichmentBundle(),
     val syncMetaList: List<SyncMetadataEntity> = emptyList(),
-    val localProfile: LocalAccountProfileEntity? = null
+    val localProfile: LocalAccountProfileEntity? = null,
+    val v6: LocalV6Bundle = LocalV6Bundle()
 )
 
 private data class FamilyAndProfileBundle(
@@ -388,6 +431,31 @@ class MainViewModel(
         }
     }
 
+    private val localV6Flow: Flow<LocalV6Bundle> = if (localRepository == null) {
+        flowOf(LocalV6Bundle())
+    } else {
+        combine(
+            combine(localRepository.localGoalAllocations, localRepository.localGoalUsages) { allocs, usages -> allocs to usages },
+            localRepository.localWalletReconciliations,
+            localRepository.localZakatConfig,
+            combine(
+                localRepository.localInvestmentAccounts,
+                localRepository.localInvestmentTransactions,
+                localRepository.localInvestmentValuations
+            ) { accs, txs, vals -> Triple(accs, txs, vals) }
+        ) { (allocs, usages), reconciliations, zakatCfg, (invAccs, invTxs, invVals) ->
+            LocalV6Bundle(
+                goalAllocations = allocs,
+                goalUsages = usages,
+                walletReconciliations = reconciliations,
+                zakatConfig = zakatCfg,
+                investmentAccounts = invAccs,
+                investmentTransactions = invTxs,
+                investmentValuations = invVals
+            )
+        }
+    }
+
     private val localFullBundleFlow: Flow<LocalFullBundle> = if (localRepository == null) {
         flowOf(LocalFullBundle())
     } else {
@@ -411,13 +479,15 @@ class MainViewModel(
             coreFlow,
             localEnrichmentFlow,
             localRepository.syncMetadataList,
-            localRepository.observeLocalProfile(effectiveProfileId)
-        ) { core, enrich, syncMeta, profile ->
+            localRepository.observeLocalProfile(effectiveProfileId),
+            localV6Flow
+        ) { core, enrich, syncMeta, profile, v6 ->
             LocalFullBundle(
                 core = core,
                 enrich = enrich,
                 syncMetaList = syncMeta,
-                localProfile = profile
+                localProfile = profile,
+                v6 = v6
             )
         }
     }
@@ -493,7 +563,8 @@ class MainViewModel(
                             tx.copy(
                                 nature = meta.toNature(),
                                 linkedDebtId = meta.linkedDebtId,
-                                linkedGoalId = meta.linkedGoalId
+                                linkedGoalId = meta.linkedGoalId,
+                                linkedTransferId = meta.linkedTransferId
                             )
                         } else tx
                     }
@@ -508,7 +579,9 @@ class MainViewModel(
                                 priority = meta.toPriority(),
                                 monthlyInterestPercent = meta.monthlyInterestPercent,
                                 latePenaltyRupiah = meta.latePenaltyRupiah,
-                                minimumPaymentRupiah = meta.minimumPaymentRupiah
+                                minimumPaymentRupiah = meta.minimumPaymentRupiah,
+                                sourceWalletId = meta.sourceWalletId,
+                                disbursementTransactionId = meta.disbursementTxId
                             )
                         } else debt
                     }
@@ -520,6 +593,7 @@ class MainViewModel(
                 val offlineContribs = localCore.goalContributions.filter { it.goalId in offlineGoalIds }
                 val offlineShopping = localCore.shoppingItems
                     .filter { OfflineSyncHelper.isOwnedByLocalOrLegacy(SyncEntityType.SHOPPING_ITEM, it.id, syncMap) }
+                val v6 = localFull.v6
                 FinanceDataBundle(
                     transactions = offlineTxs,
                     budgets = offlineBudgets,
@@ -532,7 +606,14 @@ class MainViewModel(
                     assets = localEnrich.assets,
                     resetLogs = localEnrich.resetLogs.filter { !it.isDemoLog },
                     wallets = localEnrich.wallets,
-                    walletTransfers = localEnrich.walletTransfers
+                    walletTransfers = localEnrich.walletTransfers,
+                    goalAllocations = v6.goalAllocations,
+                    goalUsages = v6.goalUsages,
+                    walletReconciliations = v6.walletReconciliations,
+                    zakatConfig = v6.zakatConfig,
+                    investmentAccounts = v6.investmentAccounts,
+                    investmentTransactions = v6.investmentTransactions,
+                    investmentValuations = v6.investmentValuations
                 )
             }
             else -> {
@@ -566,7 +647,8 @@ class MainViewModel(
                             tx.copy(
                                 nature = meta.toNature(),
                                 linkedDebtId = meta.linkedDebtId,
-                                linkedGoalId = meta.linkedGoalId
+                                linkedGoalId = meta.linkedGoalId,
+                                linkedTransferId = meta.linkedTransferId
                             )
                         } else tx
                         withMeta.copy(isWalletAllocated = isAllocated)
@@ -605,7 +687,9 @@ class MainViewModel(
                             priority = meta.toPriority(),
                             monthlyInterestPercent = meta.monthlyInterestPercent,
                             latePenaltyRupiah = meta.latePenaltyRupiah,
-                            minimumPaymentRupiah = meta.minimumPaymentRupiah
+                            minimumPaymentRupiah = meta.minimumPaymentRupiah,
+                            sourceWalletId = meta.sourceWalletId,
+                            disbursementTransactionId = meta.disbursementTxId
                         )
                     } else debt
                 }
@@ -654,6 +738,7 @@ class MainViewModel(
                         cloudData.shoppingItems.filterNot { it.id in pendingDeleteShopIds }.map { pendingShop[it.id] ?: it }
                     )
 
+                val v6 = localFull.v6
                 FinanceDataBundle(
                     transactions = mergedTxs,
                     budgets = mergedBudgets,
@@ -666,7 +751,14 @@ class MainViewModel(
                     assets = localEnrich.assets,
                     resetLogs = localEnrich.resetLogs.filter { !it.isDemoLog },
                     wallets = localEnrich.wallets,
-                    walletTransfers = localEnrich.walletTransfers
+                    walletTransfers = localEnrich.walletTransfers,
+                    goalAllocations = v6.goalAllocations,
+                    goalUsages = v6.goalUsages,
+                    walletReconciliations = v6.walletReconciliations,
+                    zakatConfig = v6.zakatConfig,
+                    investmentAccounts = v6.investmentAccounts,
+                    investmentTransactions = v6.investmentTransactions,
+                    investmentValuations = v6.investmentValuations
                 )
             }
         }
@@ -687,7 +779,11 @@ class MainViewModel(
             shoppingItems = activeData.shoppingItems,
             filter = ctrl.selectedFilter,
             customRange = ctrl.customRange,
-            referenceDay = ctrl.referenceDay
+            referenceDay = ctrl.referenceDay,
+            goalAllocations = activeData.goalAllocations,
+            goalUsages = activeData.goalUsages,
+            transfers = activeData.walletTransfers,
+            wallets = activeWallets
         )
         val enrichedTrendPoints = FinanceCalculator.enrichTrendPointsWithBalance(
             basePoints = rawSummary.trendPoints,
@@ -696,14 +792,30 @@ class MainViewModel(
             transfers = activeData.walletTransfers,
             filter = ctrl.selectedFilter,
             customRange = ctrl.customRange,
-            referenceDay = ctrl.referenceDay
+            referenceDay = ctrl.referenceDay,
+            investmentTransactions = activeData.investmentTransactions
         )
         val summary = rawSummary.copy(trendPoints = enrichedTrendPoints)
         val walletBalances = FinanceCalculator.calculateWalletBalances(
             wallets = activeWallets,
             transactions = activeData.transactions,
             transfers = activeData.walletTransfers,
-            categories = categoryLookup
+            categories = categoryLookup,
+            goalAllocations = activeData.goalAllocations,
+            investmentTransactions = activeData.investmentTransactions,
+            investmentAccounts = activeData.investmentAccounts,
+            referenceDay = ctrl.referenceDay
+        )
+        val zakatSummary = ZakatCalculator.calculate(
+            config = activeData.zakatConfig,
+            transactions = activeData.transactions,
+            categories = categoryLookup,
+            referenceDay = ctrl.referenceDay
+        )
+        val investmentSummaries = FinanceCalculator.calculateInvestmentSummaries(
+            accounts = activeData.investmentAccounts,
+            transactions = activeData.investmentTransactions,
+            valuations = activeData.investmentValuations
         )
         val unallocatedTxs = activeData.transactions
             .filter { !it.isWalletAllocated || it.accountId.isBlank() || it.accountId == "unallocated" }
@@ -888,7 +1000,16 @@ class MainViewModel(
             walletTransfers = activeData.walletTransfers,
             walletBalances = walletBalances,
             unallocatedSummary = unallocatedSummary,
-            unallocatedTransactions = unallocatedTxs
+            unallocatedTransactions = unallocatedTxs,
+            goalAllocations = activeData.goalAllocations,
+            goalUsages = activeData.goalUsages,
+            walletReconciliations = activeData.walletReconciliations,
+            zakatConfig = activeData.zakatConfig,
+            zakatSummary = zakatSummary,
+            investmentAccounts = activeData.investmentAccounts,
+            investmentTransactions = activeData.investmentTransactions,
+            investmentValuations = activeData.investmentValuations,
+            investmentSummaries = investmentSummaries
         )
     }.stateIn(
         scope = viewModelScope,
@@ -1632,7 +1753,9 @@ class MainViewModel(
         toWalletId: String,
         amountRupiah: Long,
         dateEpochDay: Long,
-        note: String
+        note: String,
+        feeRupiah: Long = 0L,
+        linkedGoalId: String? = null
     ): Boolean {
         if (fromWalletId.isBlank() || toWalletId.isBlank() || fromWalletId == toWalletId) {
             controlState.update { it.copy(cloudErrorMessage = "Pilih dompet asal dan tujuan yang berbeda.") }
@@ -1642,27 +1765,75 @@ class MainViewModel(
             controlState.update { it.copy(cloudErrorMessage = "Nominal transfer harus lebih dari Rp0.") }
             return false
         }
+        val cleanFee = feeRupiah.coerceAtLeast(0L)
+        val cleanGoalId = linkedGoalId?.takeIf { it.isNotBlank() }
+        val isDemo = controlState.value.isDemoMode
+        val transferId = "trf_${UUID.randomUUID().toString().take(8)}"
+        val goalTitle = cleanGoalId?.let { gId ->
+            uiState.value.goalSummaries.firstOrNull { it.goal.id == gId }?.goal?.title
+        }
+        val feeTx = if (cleanFee > 0L) {
+            Transaction(
+                id = "tx_fee_${UUID.randomUUID().toString().take(8)}",
+                type = TransactionType.EXPENSE,
+                amountRupiah = cleanFee,
+                categoryId = "cat_transfer_fee",
+                accountId = fromWalletId,
+                dateEpochDay = dateEpochDay,
+                note = "Biaya admin transfer" + if (note.isNotBlank()) ": ${note.trim()}" else "",
+                isDemoData = isDemo,
+                nature = TransactionNature.STANDARD,
+                linkedGoalId = cleanGoalId,
+                isWalletAllocated = true,
+                linkedTransferId = transferId
+            )
+        } else null
+
         val transfer = WalletTransfer(
-            id = "trf_${UUID.randomUUID().toString().take(8)}",
+            id = transferId,
             fromWalletId = fromWalletId,
             toWalletId = toWalletId,
             amountRupiah = amountRupiah,
             dateEpochDay = dateEpochDay,
             note = note.trim(),
-            isDemoData = controlState.value.isDemoMode
+            isDemoData = isDemo,
+            feeRupiah = cleanFee,
+            feeTransactionId = feeTx?.id,
+            linkedGoalId = cleanGoalId
         )
-        if (controlState.value.isDemoMode) {
+        if (isDemo) {
             demoBundle.update { bundle ->
-                bundle.copy(walletTransfers = listOf(transfer) + bundle.walletTransfers)
+                bundle.copy(
+                    walletTransfers = listOf(transfer) + bundle.walletTransfers,
+                    transactions = if (feeTx != null) listOf(feeTx) + bundle.transactions else bundle.transactions
+                )
             }
         } else {
             viewModelScope.launch {
                 localRepository?.upsertWalletTransfer(transfer)
-                controlState.update {
-                    it.copy(
-                        cloudStatusMessage = "Transfer antar dompet dicatat. Arus kas dan laporan tidak berubah.",
-                        cloudErrorMessage = null
+                if (feeTx != null) {
+                    syncEntityWrite(
+                        entityType = SyncEntityType.TRANSACTION,
+                        entityId = feeTx.id,
+                        localWrite = {
+                            localRepository?.upsertTransaction(feeTx)
+                            localRepository?.upsertTransactionMetadata(
+                                txId = feeTx.id,
+                                nature = TransactionNature.STANDARD,
+                                linkedGoalId = cleanGoalId,
+                                linkedTransferId = transferId
+                            )
+                        },
+                        cloudWrite = { firestoreRepository.upsertTransaction(feeTx) }
                     )
+                }
+                val msg = buildString {
+                    append("Transfer antar dompet dicatat (bukan pemasukan/pengeluaran konsumsi).")
+                    if (goalTitle != null) append(" Ditautkan ke tujuan \"$goalTitle\".")
+                    if (cleanFee > 0L) append(" Biaya admin dicatat sebagai transaksi terpisah.")
+                }
+                controlState.update {
+                    it.copy(cloudStatusMessage = msg, cloudErrorMessage = null)
                 }
             }
         }
@@ -1670,15 +1841,129 @@ class MainViewModel(
     }
 
     fun deleteWalletTransfer(transferId: String) {
+        val existing = uiState.value.walletTransfers.firstOrNull { it.id == transferId }
+        val feeTxId = existing?.feeTransactionId
         if (controlState.value.isDemoMode) {
             demoBundle.update { bundle ->
-                bundle.copy(walletTransfers = bundle.walletTransfers.filterNot { it.id == transferId })
+                bundle.copy(
+                    walletTransfers = bundle.walletTransfers.filterNot { it.id == transferId },
+                    transactions = if (feeTxId != null) bundle.transactions.filterNot { it.id == feeTxId } else bundle.transactions
+                )
             }
         } else {
             viewModelScope.launch {
                 localRepository?.deleteWalletTransfer(transferId)
+                if (feeTxId != null) {
+                    syncEntityDelete(
+                        entityType = SyncEntityType.TRANSACTION,
+                        entityId = feeTxId,
+                        localDelete = { localRepository?.deleteTransaction(feeTxId) },
+                        cloudDelete = { firestoreRepository.deleteTransaction(feeTxId) }
+                    )
+                }
             }
         }
+    }
+
+    fun recordWalletReconciliation(
+        walletId: String,
+        actualBalanceRupiah: Long,
+        reason: String,
+        recordAdjustmentTx: Boolean,
+        checkedDateEpochDay: Long = controlState.value.referenceDay
+    ): Boolean {
+        val walletBalance = uiState.value.walletBalances.firstOrNull { it.wallet.id == walletId } ?: return false
+        val ledgerBalance = walletBalance.currentBalanceRupiah
+        val discrepancy = actualBalanceRupiah - ledgerBalance
+        val cleanReason = reason.trim()
+        if (discrepancy != 0L && cleanReason.isBlank()) {
+            controlState.update {
+                it.copy(cloudErrorMessage = "Isi keterangan/alasan selisih sebelum menyimpan hasil pencocokan saldo.")
+            }
+            return false
+        }
+        val isDemo = controlState.value.isDemoMode
+        val adjustmentTx = if (discrepancy != 0L && recordAdjustmentTx) {
+            Transaction(
+                id = "tx_rec_${UUID.randomUUID().toString().take(8)}",
+                type = if (discrepancy > 0L) TransactionType.INCOME else TransactionType.EXPENSE,
+                amountRupiah = kotlin.math.abs(discrepancy),
+                categoryId = "cat_reconciliation",
+                accountId = walletId,
+                dateEpochDay = checkedDateEpochDay,
+                note = "Penyesuaian rekonsiliasi (${walletBalance.wallet.name}): $cleanReason",
+                isDemoData = isDemo,
+                nature = TransactionNature.RECONCILIATION_ADJUSTMENT,
+                isWalletAllocated = true
+            )
+        } else null
+
+        val log = WalletReconciliationLog(
+            id = "rec_${UUID.randomUUID().toString().take(8)}",
+            walletId = walletId,
+            ledgerBalanceRupiah = ledgerBalance,
+            actualBalanceRupiah = actualBalanceRupiah,
+            discrepancyRupiah = discrepancy,
+            reason = cleanReason.ifBlank { "Saldo tercatat sesuai saldo aktual" },
+            adjustmentTransactionId = adjustmentTx?.id,
+            checkedDateEpochDay = checkedDateEpochDay,
+            isDemoData = isDemo
+        )
+
+        if (isDemo) {
+            val now = System.currentTimeMillis()
+            demoBundle.update { b ->
+                b.copy(
+                    wallets = b.wallets.map { w ->
+                        if (w.id == walletId) {
+                            w.copy(
+                                lastActualBalanceRupiah = actualBalanceRupiah,
+                                lastReconciledEpochDay = checkedDateEpochDay,
+                                lastReconciledAtMillis = now
+                            )
+                        } else w
+                    },
+                    walletReconciliations = listOf(log) + b.walletReconciliations,
+                    transactions = if (adjustmentTx != null) listOf(adjustmentTx) + b.transactions else b.transactions
+                )
+            }
+        } else {
+            viewModelScope.launch {
+                localRepository?.recordWalletReconciliation(
+                    walletId = walletId,
+                    actualBalanceRupiah = actualBalanceRupiah,
+                    checkedDateEpochDay = checkedDateEpochDay,
+                    log = log
+                )
+                if (adjustmentTx != null) {
+                    syncEntityWrite(
+                        entityType = SyncEntityType.TRANSACTION,
+                        entityId = adjustmentTx.id,
+                        localWrite = {
+                            localRepository?.upsertTransaction(adjustmentTx)
+                            localRepository?.upsertTransactionMetadata(
+                                txId = adjustmentTx.id,
+                                nature = TransactionNature.RECONCILIATION_ADJUSTMENT
+                            )
+                        },
+                        cloudWrite = { firestoreRepository.upsertTransaction(adjustmentTx) }
+                    )
+                }
+                controlState.update {
+                    it.copy(
+                        cloudStatusMessage = if (discrepancy == 0L) {
+                            "Pencocokan saldo \"${walletBalance.wallet.name}\" tersimpan (cocok)."
+                        } else if (adjustmentTx != null) {
+                            "Pencocokan saldo & transaksi penyesuaian tersimpan."
+                        } else {
+                            "Hasil pencocokan selisih saldo dicatat tanpa mengubah transaksi lama."
+                        },
+                        cloudErrorMessage = null
+                    )
+                }
+            }
+        }
+        return true
     }
 
     fun allocateLegacyTransaction(txId: String, targetWalletId: String) {
@@ -2042,12 +2327,39 @@ class MainViewModel(
         priority: DebtPriority = DebtPriority.MEDIUM,
         monthlyInterestPercent: Double? = null,
         latePenaltyRupiah: Long? = null,
-        minimumPaymentRupiah: Long? = null
+        minimumPaymentRupiah: Long? = null,
+        sourceWalletId: String? = null,
+        deductFromWalletOnCreate: Boolean = false
     ) {
         if (partyName.isBlank() || initialPrincipalRupiah <= 0L) return
         val isDemo = controlState.value.isDemoMode
+        val existing = existingId?.let { id ->
+            uiState.value.debtSummaries.firstOrNull { it.debt.id == id }?.debt
+        }
+        val debtId = existingId ?: "debt_${UUID.randomUUID().toString().take(8)}"
+        val shouldCreateDisbursement = existingId == null &&
+            kind == DebtKind.RECEABLE &&
+            deductFromWalletOnCreate &&
+            !sourceWalletId.isNullOrBlank()
+
+        val disburseTx = if (shouldCreateDisbursement) {
+            Transaction(
+                id = "tx_rcvb_${UUID.randomUUID().toString().take(8)}",
+                type = TransactionType.EXPENSE,
+                amountRupiah = initialPrincipalRupiah,
+                categoryId = "cat_receivable_disbursement",
+                accountId = sourceWalletId!!,
+                dateEpochDay = controlState.value.referenceDay,
+                note = "Pemberian piutang kepada ${partyName.trim()}",
+                isDemoData = isDemo,
+                nature = TransactionNature.RECEIVABLE_DISBURSEMENT,
+                linkedDebtId = debtId,
+                isWalletAllocated = true
+            )
+        } else null
+
         val item = DebtItem(
-            id = existingId ?: "debt_${UUID.randomUUID().toString().take(8)}",
+            id = debtId,
             kind = kind,
             partyName = partyName.trim(),
             initialPrincipalRupiah = initialPrincipalRupiah,
@@ -2058,14 +2370,19 @@ class MainViewModel(
             priority = priority,
             monthlyInterestPercent = monthlyInterestPercent?.takeIf { it > 0.0 },
             latePenaltyRupiah = latePenaltyRupiah?.takeIf { it > 0L },
-            minimumPaymentRupiah = minimumPaymentRupiah?.takeIf { it > 0L }
+            minimumPaymentRupiah = minimumPaymentRupiah?.takeIf { it > 0L },
+            sourceWalletId = disburseTx?.accountId ?: existing?.sourceWalletId,
+            disbursementTransactionId = disburseTx?.id ?: existing?.disbursementTransactionId
         )
         if (isDemo) {
             demoBundle.update { b ->
                 val list = if (existingId != null && b.debts.any { it.id == existingId }) {
                     b.debts.map { if (it.id == existingId) item else it }
                 } else b.debts + item
-                b.copy(debts = list)
+                b.copy(
+                    debts = list,
+                    transactions = if (disburseTx != null) listOf(disburseTx) + b.transactions else b.transactions
+                )
             }
         } else {
             viewModelScope.launch {
@@ -2075,6 +2392,21 @@ class MainViewModel(
                     localWrite = { localRepository?.upsertDebt(item) },
                     cloudWrite = { firestoreRepository.upsertDebt(item) }
                 )
+                if (disburseTx != null) {
+                    syncEntityWrite(
+                        entityType = SyncEntityType.TRANSACTION,
+                        entityId = disburseTx.id,
+                        localWrite = {
+                            localRepository?.upsertTransaction(disburseTx)
+                            localRepository?.upsertTransactionMetadata(
+                                txId = disburseTx.id,
+                                nature = TransactionNature.RECEIVABLE_DISBURSEMENT,
+                                linkedDebtId = debtId
+                            )
+                        },
+                        cloudWrite = { firestoreRepository.upsertTransaction(disburseTx) }
+                    )
+                }
             }
         }
     }
@@ -2105,10 +2437,12 @@ class MainViewModel(
         paidDateEpochDay: Long,
         note: String,
         alsoRecordTransaction: Boolean,
-        accountId: String
+        accountId: String,
+        interestOrFeeRupiah: Long = 0L
     ) {
         if (amountRupiah <= 0L) return
         val isDemo = controlState.value.isDemoMode
+        val cleanInterest = interestOrFeeRupiah.coerceAtLeast(0L)
         val targetDebt = uiState.value.debtSummaries.firstOrNull { it.debt.id == debtId }?.debt ?: return
         val payment = DebtPayment(
             id = "dp_${UUID.randomUUID().toString().take(8)}",
@@ -2116,10 +2450,12 @@ class MainViewModel(
             amountRupiah = amountRupiah,
             paidDateEpochDay = paidDateEpochDay,
             note = note.trim(),
-            isDemoData = isDemo
+            isDemoData = isDemo,
+            interestOrFeeRupiah = cleanInterest,
+            walletId = if (alsoRecordTransaction) accountId else null
         )
+        val isDebt = targetDebt.kind == DebtKind.DEBT
         val optionalTx = if (alsoRecordTransaction) {
-            val isDebt = targetDebt.kind == DebtKind.DEBT
             Transaction(
                 id = "tx_debt_${UUID.randomUUID().toString().take(8)}",
                 type = if (isDebt) TransactionType.EXPENSE else TransactionType.INCOME,
@@ -2127,18 +2463,44 @@ class MainViewModel(
                 categoryId = "cat_debt_payment",
                 accountId = accountId,
                 dateEpochDay = paidDateEpochDay,
-                note = "Pembayaran ${targetDebt.kind.label.lowercase()}: ${targetDebt.partyName}",
+                note = if (isDebt) {
+                    "Cicilan pokok utang: ${targetDebt.partyName}"
+                } else {
+                    "Pengembalian pokok piutang: ${targetDebt.partyName}"
+                },
                 isDemoData = isDemo,
                 nature = TransactionNature.DEBT_PAYMENT,
-                linkedDebtId = debtId
+                linkedDebtId = debtId,
+                isWalletAllocated = true
+            )
+        } else null
+
+        val optionalInterestTx = if (alsoRecordTransaction && cleanInterest > 0L) {
+            Transaction(
+                id = "tx_dint_${UUID.randomUUID().toString().take(8)}",
+                type = if (isDebt) TransactionType.EXPENSE else TransactionType.INCOME,
+                amountRupiah = cleanInterest,
+                categoryId = if (isDebt) "cat_bills" else "cat_receivable_interest",
+                accountId = accountId,
+                dateEpochDay = paidDateEpochDay,
+                note = if (isDebt) {
+                    "Bunga/denda utang: ${targetDebt.partyName}"
+                } else {
+                    "Bunga/biaya piutang: ${targetDebt.partyName}"
+                },
+                isDemoData = isDemo,
+                nature = if (isDebt) TransactionNature.STANDARD else TransactionNature.RECEIVABLE_INTEREST,
+                linkedDebtId = debtId,
+                isWalletAllocated = true
             )
         } else null
 
         if (isDemo) {
+            val extraTxs = listOfNotNull(optionalTx, optionalInterestTx)
             demoBundle.update { b ->
                 b.copy(
                     debtPayments = listOf(payment) + b.debtPayments,
-                    transactions = if (optionalTx != null) listOf(optionalTx) + b.transactions else b.transactions
+                    transactions = extraTxs + b.transactions
                 )
             }
         } else {
@@ -2162,6 +2524,21 @@ class MainViewModel(
                             )
                         },
                         cloudWrite = { firestoreRepository.upsertTransaction(optionalTx) }
+                    )
+                }
+                if (optionalInterestTx != null) {
+                    syncEntityWrite(
+                        entityType = SyncEntityType.TRANSACTION,
+                        entityId = optionalInterestTx.id,
+                        localWrite = {
+                            localRepository?.upsertTransaction(optionalInterestTx)
+                            localRepository?.upsertTransactionMetadata(
+                                txId = optionalInterestTx.id,
+                                nature = optionalInterestTx.nature,
+                                linkedDebtId = debtId
+                            )
+                        },
+                        cloudWrite = { firestoreRepository.upsertTransaction(optionalInterestTx) }
                     )
                 }
             }
@@ -2305,12 +2682,152 @@ class MainViewModel(
         }
     }
 
+    fun addGoalAllocation(
+        goalId: String,
+        walletId: String,
+        amountRupiah: Long,
+        note: String
+    ): Boolean {
+        if (amountRupiah <= 0L || walletId.isBlank()) return false
+        val isDemo = controlState.value.isDemoMode
+        val allocation = GoalAllocation(
+            id = "galloc_${UUID.randomUUID().toString().take(8)}",
+            goalId = goalId,
+            walletId = walletId,
+            amountRupiah = amountRupiah,
+            dateEpochDay = controlState.value.referenceDay,
+            note = note.trim().ifBlank { "Alokasi virtual di dompet" },
+            isDemoData = isDemo
+        )
+        if (isDemo) {
+            demoBundle.update { b ->
+                b.copy(goalAllocations = listOf(allocation) + b.goalAllocations)
+            }
+        } else {
+            viewModelScope.launch {
+                localRepository?.upsertGoalAllocation(allocation)
+                controlState.update {
+                    it.copy(
+                        cloudStatusMessage = "Alokasi virtual tujuan dicatat. Saldo dompet nyata tidak berpindah.",
+                        cloudErrorMessage = null
+                    )
+                }
+            }
+        }
+        return true
+    }
+
+    fun deleteGoalAllocation(allocationId: String) {
+        if (controlState.value.isDemoMode) {
+            demoBundle.update { b -> b.copy(goalAllocations = b.goalAllocations.filterNot { it.id == allocationId }) }
+        } else {
+            viewModelScope.launch {
+                localRepository?.deleteGoalAllocation(allocationId)
+            }
+        }
+    }
+
+    fun recordGoalRealTransfer(
+        goalId: String,
+        fromWalletId: String,
+        toWalletId: String,
+        amountRupiah: Long,
+        dateEpochDay: Long = controlState.value.referenceDay,
+        feeRupiah: Long = 0L,
+        note: String
+    ): Boolean {
+        val goalTitle = uiState.value.goalSummaries.firstOrNull { it.goal.id == goalId }?.goal?.title ?: "Tujuan Dana"
+        val resolvedNote = note.trim().ifBlank { "Transfer nyata untuk $goalTitle" }
+        return recordWalletTransfer(
+            fromWalletId = fromWalletId,
+            toWalletId = toWalletId,
+            amountRupiah = amountRupiah,
+            dateEpochDay = dateEpochDay,
+            note = resolvedNote,
+            feeRupiah = feeRupiah,
+            linkedGoalId = goalId
+        )
+    }
+
+    fun recordGoalUsage(
+        goalId: String,
+        walletId: String,
+        amountRupiah: Long,
+        dateEpochDay: Long = controlState.value.referenceDay,
+        note: String,
+        alsoRecordExpenseTx: Boolean = false,
+        categoryId: String = "cat_groceries"
+    ): Boolean {
+        if (amountRupiah <= 0L || walletId.isBlank()) return false
+        val isDemo = controlState.value.isDemoMode
+        val goalTitle = uiState.value.goalSummaries.firstOrNull { it.goal.id == goalId }?.goal?.title ?: "Tujuan Dana"
+        val cleanNote = note.trim().ifBlank { "Pemakaian dana $goalTitle" }
+        val expenseTx = if (alsoRecordExpenseTx) {
+            Transaction(
+                id = "tx_guse_${UUID.randomUUID().toString().take(8)}",
+                type = TransactionType.EXPENSE,
+                amountRupiah = amountRupiah,
+                categoryId = categoryId,
+                accountId = walletId,
+                dateEpochDay = dateEpochDay,
+                note = "Penggunaan tujuan $goalTitle: $cleanNote",
+                isDemoData = isDemo,
+                nature = TransactionNature.GOAL_SPEND,
+                linkedGoalId = goalId,
+                isWalletAllocated = true
+            )
+        } else null
+        val usage = GoalUsage(
+            id = "guse_${UUID.randomUUID().toString().take(8)}",
+            goalId = goalId,
+            walletId = walletId,
+            amountRupiah = amountRupiah,
+            dateEpochDay = dateEpochDay,
+            note = cleanNote,
+            linkedTransactionId = expenseTx?.id,
+            isDemoData = isDemo
+        )
+        if (isDemo) {
+            demoBundle.update { b ->
+                b.copy(
+                    goalUsages = listOf(usage) + b.goalUsages,
+                    transactions = if (expenseTx != null) listOf(expenseTx) + b.transactions else b.transactions
+                )
+            }
+        } else {
+            viewModelScope.launch {
+                localRepository?.upsertGoalUsage(usage)
+                if (expenseTx != null) {
+                    syncEntityWrite(
+                        entityType = SyncEntityType.TRANSACTION,
+                        entityId = expenseTx.id,
+                        localWrite = {
+                            localRepository?.upsertTransaction(expenseTx)
+                            localRepository?.upsertTransactionMetadata(
+                                txId = expenseTx.id,
+                                nature = TransactionNature.GOAL_SPEND,
+                                linkedGoalId = goalId
+                            )
+                        },
+                        cloudWrite = { firestoreRepository.upsertTransaction(expenseTx) }
+                    )
+                }
+                controlState.update {
+                    it.copy(cloudStatusMessage = "Pemakaian dana tujuan dicatat.", cloudErrorMessage = null)
+                }
+            }
+        }
+        return true
+    }
+
     fun deleteGoal(goalId: String) {
         if (controlState.value.isDemoMode) {
             demoBundle.update { b ->
                 b.copy(
                     goals = b.goals.filterNot { it.id == goalId },
-                    goalContributions = b.goalContributions.filterNot { it.goalId == goalId }
+                    goalContributions = b.goalContributions.filterNot { it.goalId == goalId },
+                    goalAllocations = b.goalAllocations.filterNot { it.goalId == goalId },
+                    goalUsages = b.goalUsages.filterNot { it.goalId == goalId }
                 )
             }
         } else {
@@ -2323,6 +2840,255 @@ class MainViewModel(
                 )
             }
         }
+    }
+
+    // --- Zakat Penghasilan (Opsional & Deterministik) ---
+    fun updateZakatConfig(config: ZakatConfig) {
+        val updated = config.copy(updatedAtMillis = System.currentTimeMillis())
+        if (controlState.value.isDemoMode) {
+            demoBundle.update { it.copy(zakatConfig = updated) }
+        } else {
+            viewModelScope.launch {
+                localRepository?.upsertZakatConfig(updated)
+                controlState.update {
+                    it.copy(cloudStatusMessage = "Pengaturan estimasi zakat disimpan.", cloudErrorMessage = null)
+                }
+            }
+        }
+    }
+
+    fun recordZakatPayment(
+        amountRupiah: Long,
+        walletId: String,
+        dateEpochDay: Long = controlState.value.referenceDay,
+        note: String
+    ): Boolean {
+        if (amountRupiah <= 0L || walletId.isBlank()) return false
+        val isDemo = controlState.value.isDemoMode
+        val tx = Transaction(
+            id = "tx_zkt_${UUID.randomUUID().toString().take(8)}",
+            type = TransactionType.EXPENSE,
+            amountRupiah = amountRupiah,
+            categoryId = "cat_zakat_payment",
+            accountId = walletId,
+            dateEpochDay = dateEpochDay,
+            note = note.trim().ifBlank { "Pembayaran zakat penghasilan" },
+            isDemoData = isDemo,
+            nature = TransactionNature.ZAKAT_PAYMENT,
+            isWalletAllocated = true
+        )
+        if (isDemo) {
+            demoBundle.update { it.copy(transactions = listOf(tx) + it.transactions) }
+        } else {
+            viewModelScope.launch {
+                syncEntityWrite(
+                    entityType = SyncEntityType.TRANSACTION,
+                    entityId = tx.id,
+                    localWrite = {
+                        localRepository?.upsertTransaction(tx)
+                        localRepository?.upsertTransactionMetadata(
+                            txId = tx.id,
+                            nature = TransactionNature.ZAKAT_PAYMENT
+                        )
+                    },
+                    cloudWrite = { firestoreRepository.upsertTransaction(tx) }
+                )
+            }
+        }
+        return true
+    }
+
+    // --- Investment Accounts, Cashflows & Manual Valuations ---
+    fun saveInvestmentAccount(
+        existingId: String?,
+        name: String,
+        providerName: String,
+        instrumentType: String,
+        note: String
+    ): Boolean {
+        val cleanName = name.trim().take(80)
+        if (cleanName.isBlank()) return false
+        val isDemo = controlState.value.isDemoMode
+        val existing = existingId?.let { id -> uiState.value.investmentAccounts.firstOrNull { it.id == id } }
+        val account = InvestmentAccount(
+            id = existingId ?: "inv_${UUID.randomUUID().toString().take(8)}",
+            name = cleanName,
+            providerName = providerName.trim().take(80),
+            instrumentType = instrumentType.trim().ifBlank { "Reksadana / Tabungan" }.take(60),
+            note = note.trim().take(240),
+            isArchived = existing?.isArchived ?: false,
+            isDemoData = isDemo,
+            createdAtMillis = existing?.createdAtMillis ?: System.currentTimeMillis()
+        )
+        if (isDemo) {
+            demoBundle.update { b ->
+                val list = if (existingId != null && b.investmentAccounts.any { it.id == existingId }) {
+                    b.investmentAccounts.map { if (it.id == existingId) account else it }
+                } else listOf(account) + b.investmentAccounts
+                b.copy(investmentAccounts = list)
+            }
+        } else {
+            viewModelScope.launch {
+                localRepository?.upsertInvestmentAccount(account)
+                controlState.update {
+                    it.copy(cloudStatusMessage = "Rekening investasi \"$cleanName\" disimpan.", cloudErrorMessage = null)
+                }
+            }
+        }
+        return true
+    }
+
+    fun deleteInvestmentAccount(accountId: String) {
+        if (controlState.value.isDemoMode) {
+            demoBundle.update { b ->
+                b.copy(
+                    investmentAccounts = b.investmentAccounts.filterNot { it.id == accountId },
+                    investmentTransactions = b.investmentTransactions.filterNot { it.investmentAccountId == accountId },
+                    investmentValuations = b.investmentValuations.filterNot { it.investmentAccountId == accountId }
+                )
+            }
+        } else {
+            viewModelScope.launch {
+                localRepository?.deleteInvestmentAccount(accountId)
+            }
+        }
+    }
+
+    fun recordInvestmentTransaction(
+        investmentAccountId: String,
+        walletId: String,
+        kind: InvestmentTransactionKind,
+        amountRupiah: Long,
+        feeRupiah: Long = 0L,
+        dateEpochDay: Long = controlState.value.referenceDay,
+        note: String
+    ): Boolean {
+        if (amountRupiah <= 0L || investmentAccountId.isBlank() || walletId.isBlank()) return false
+        val isDemo = controlState.value.isDemoMode
+        val cleanFee = if (kind == InvestmentTransactionKind.DEPOSIT) feeRupiah.coerceAtLeast(0L) else 0L
+        val itxId = "itx_${UUID.randomUUID().toString().take(8)}"
+        val accName = uiState.value.investmentAccounts.firstOrNull { it.id == investmentAccountId }?.name ?: "Investasi"
+        val feeTx = if (cleanFee > 0L) {
+            Transaction(
+                id = "tx_ifee_${UUID.randomUUID().toString().take(8)}",
+                type = TransactionType.EXPENSE,
+                amountRupiah = cleanFee,
+                categoryId = "cat_transfer_fee",
+                accountId = walletId,
+                dateEpochDay = dateEpochDay,
+                note = "Biaya admin setoran investasi ($accName)",
+                isDemoData = isDemo,
+                nature = TransactionNature.STANDARD,
+                isWalletAllocated = true,
+                linkedTransferId = itxId
+            )
+        } else null
+
+        val itx = InvestmentTransaction(
+            id = itxId,
+            investmentAccountId = investmentAccountId,
+            walletId = walletId,
+            kind = kind,
+            amountRupiah = amountRupiah,
+            feeRupiah = cleanFee,
+            feeTransactionId = feeTx?.id,
+            dateEpochDay = dateEpochDay,
+            note = note.trim().ifBlank { kind.label },
+            isDemoData = isDemo
+        )
+        if (isDemo) {
+            demoBundle.update { b ->
+                b.copy(
+                    investmentTransactions = listOf(itx) + b.investmentTransactions,
+                    transactions = if (feeTx != null) listOf(feeTx) + b.transactions else b.transactions
+                )
+            }
+        } else {
+            viewModelScope.launch {
+                localRepository?.upsertInvestmentTransaction(itx)
+                if (feeTx != null) {
+                    syncEntityWrite(
+                        entityType = SyncEntityType.TRANSACTION,
+                        entityId = feeTx.id,
+                        localWrite = {
+                            localRepository?.upsertTransaction(feeTx)
+                            localRepository?.upsertTransactionMetadata(
+                                txId = feeTx.id,
+                                nature = TransactionNature.STANDARD,
+                                linkedTransferId = itxId
+                            )
+                        },
+                        cloudWrite = { firestoreRepository.upsertTransaction(feeTx) }
+                    )
+                }
+                controlState.update {
+                    it.copy(
+                        cloudStatusMessage = "${kind.label} ke \"$accName\" dicatat (pokok tidak dihitung pengeluaran konsumsi).",
+                        cloudErrorMessage = null
+                    )
+                }
+            }
+        }
+        return true
+    }
+
+    fun deleteInvestmentTransaction(txId: String) {
+        val existing = uiState.value.investmentTransactions.firstOrNull { it.id == txId }
+        val feeTxId = existing?.feeTransactionId
+        if (controlState.value.isDemoMode) {
+            demoBundle.update { b ->
+                b.copy(
+                    investmentTransactions = b.investmentTransactions.filterNot { it.id == txId },
+                    transactions = if (feeTxId != null) b.transactions.filterNot { it.id == feeTxId } else b.transactions
+                )
+            }
+        } else {
+            viewModelScope.launch {
+                localRepository?.deleteInvestmentTransaction(txId)
+                if (feeTxId != null) {
+                    syncEntityDelete(
+                        entityType = SyncEntityType.TRANSACTION,
+                        entityId = feeTxId,
+                        localDelete = { localRepository?.deleteTransaction(feeTxId) },
+                        cloudDelete = { firestoreRepository.deleteTransaction(feeTxId) }
+                    )
+                }
+            }
+        }
+    }
+
+    fun recordInvestmentValuation(
+        investmentAccountId: String,
+        valuationRupiah: Long,
+        dateEpochDay: Long = controlState.value.referenceDay,
+        sourceNote: String
+    ): Boolean {
+        if (valuationRupiah < 0L || investmentAccountId.isBlank()) return false
+        val isDemo = controlState.value.isDemoMode
+        val valuation = InvestmentValuation(
+            id = "ival_${UUID.randomUUID().toString().take(8)}",
+            investmentAccountId = investmentAccountId,
+            valuationRupiah = valuationRupiah,
+            dateEpochDay = dateEpochDay,
+            sourceNote = sourceNote.trim().ifBlank { "Pembaruan valuasi manual" },
+            isDemoData = isDemo
+        )
+        if (isDemo) {
+            demoBundle.update { b ->
+                b.copy(investmentValuations = listOf(valuation) + b.investmentValuations)
+            }
+        } else {
+            viewModelScope.launch {
+                localRepository?.upsertInvestmentValuation(valuation)
+                controlState.update {
+                    it.copy(
+                        cloudStatusMessage = "Valuasi investasi diperbarui (catatan nilai saja, tidak mengubah arus kas dompet).",
+                        cloudErrorMessage = null
+                    )
+                }
+            }
+        }
+        return true
     }
 
     // --- Shopping List ---
@@ -3447,7 +4213,16 @@ class MainViewModel(
             goalContributions = state.goalContributions.filterNot { it.isDemoData },
             shoppingItems = state.shoppingItems.filterNot { it.isDemoData },
             assets = state.assets.filterNot { it.isDemoData },
-            resetLogs = state.resetLogs.filterNot { it.isDemoLog }
+            resetLogs = state.resetLogs.filterNot { it.isDemoLog },
+            wallets = state.wallets.filterNot { it.isDemoData },
+            walletTransfers = state.walletTransfers.filterNot { it.isDemoData },
+            goalAllocations = state.goalAllocations.filterNot { it.isDemoData },
+            goalUsages = state.goalUsages.filterNot { it.isDemoData },
+            walletReconciliations = state.walletReconciliations.filterNot { it.isDemoData },
+            zakatConfig = state.zakatConfig,
+            investmentAccounts = state.investmentAccounts.filterNot { it.isDemoData },
+            investmentTransactions = state.investmentTransactions.filterNot { it.isDemoData },
+            investmentValuations = state.investmentValuations.filterNot { it.isDemoData }
         )
         return BackupManager.exportToJson(snapshot)
     }
@@ -3487,8 +4262,21 @@ class MainViewModel(
                 if (toInsertTxs.isNotEmpty()) {
                     repo?.upsertTransactionsBatch(toInsertTxs)
                     val txMetas = toInsertTxs
-                        .filter { it.nature != TransactionNature.STANDARD || it.linkedDebtId != null || it.linkedGoalId != null }
-                        .map { TransactionMetadataEntity(it.id, it.nature.name, it.linkedDebtId, it.linkedGoalId) }
+                        .filter {
+                            it.nature != TransactionNature.STANDARD ||
+                                it.linkedDebtId != null ||
+                                it.linkedGoalId != null ||
+                                it.linkedTransferId != null
+                        }
+                        .map {
+                            TransactionMetadataEntity(
+                                txId = it.id,
+                                nature = it.nature.name,
+                                linkedDebtId = it.linkedDebtId,
+                                linkedGoalId = it.linkedGoalId,
+                                linkedTransferId = it.linkedTransferId
+                            )
+                        }
                     repo?.upsertTransactionMetadataBatch(txMetas)
                 }
 
@@ -3520,6 +4308,32 @@ class MainViewModel(
                 snap.assets.filter { it.id !in existingAssetIds }.forEach { repo?.upsertAsset(it) }
 
                 snap.resetLogs.forEach { repo?.insertResetLog(it) }
+
+                val existingWalletIds = if (mode == BackupRestoreMode.REPLACE) emptySet() else uiState.value.wallets.map { it.id }.toSet()
+                snap.wallets.filter { mode == BackupRestoreMode.REPLACE || it.id !in existingWalletIds }.forEach { repo?.upsertWallet(it) }
+
+                val existingTransferIds = if (mode == BackupRestoreMode.REPLACE) emptySet() else uiState.value.walletTransfers.map { it.id }.toSet()
+                snap.walletTransfers.filter { it.id !in existingTransferIds }.forEach { repo?.upsertWalletTransfer(it) }
+
+                val existingAllocIds = if (mode == BackupRestoreMode.REPLACE) emptySet() else uiState.value.goalAllocations.map { it.id }.toSet()
+                snap.goalAllocations.filter { it.id !in existingAllocIds }.forEach { repo?.upsertGoalAllocation(it) }
+
+                val existingUsageIds = if (mode == BackupRestoreMode.REPLACE) emptySet() else uiState.value.goalUsages.map { it.id }.toSet()
+                snap.goalUsages.filter { it.id !in existingUsageIds }.forEach { repo?.upsertGoalUsage(it) }
+
+                val existingReconIds = if (mode == BackupRestoreMode.REPLACE) emptySet() else uiState.value.walletReconciliations.map { it.id }.toSet()
+                snap.walletReconciliations.filter { it.id !in existingReconIds }.forEach { repo?.upsertWalletReconciliationLog(it) }
+
+                snap.zakatConfig?.let { repo?.upsertZakatConfig(it) }
+
+                val existingInvAccIds = if (mode == BackupRestoreMode.REPLACE) emptySet() else uiState.value.investmentAccounts.map { it.id }.toSet()
+                snap.investmentAccounts.filter { it.id !in existingInvAccIds }.forEach { repo?.upsertInvestmentAccount(it) }
+
+                val existingInvTxIds = if (mode == BackupRestoreMode.REPLACE) emptySet() else uiState.value.investmentTransactions.map { it.id }.toSet()
+                snap.investmentTransactions.filter { it.id !in existingInvTxIds }.forEach { repo?.upsertInvestmentTransaction(it) }
+
+                val existingInvValIds = if (mode == BackupRestoreMode.REPLACE) emptySet() else uiState.value.investmentValuations.map { it.id }.toSet()
+                snap.investmentValuations.filter { it.id !in existingInvValIds }.forEach { repo?.upsertInvestmentValuation(it) }
 
                 val now = System.currentTimeMillis()
                 val targetOwner = effectiveProfileId

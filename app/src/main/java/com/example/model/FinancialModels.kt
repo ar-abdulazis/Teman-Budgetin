@@ -50,7 +50,13 @@ enum class TransactionNature(val label: String) {
     STANDARD("Transaksi Biasa"),
     LOAN_RECEIPT("Penerimaan Pinjaman"),
     DEBT_PAYMENT("Pembayaran Utang/Piutang"),
-    GOAL_TRANSFER("Setoran Transfer Target")
+    RECEIVABLE_DISBURSEMENT("Pemberian Pinjaman / Piutang"),
+    RECEIVABLE_INTEREST("Bunga / Biaya Piutang"),
+    GOAL_TRANSFER("Setoran Transfer Target"),
+    GOAL_SPEND("Penggunaan Dana Target"),
+    ZAKAT_PAYMENT("Pembayaran Zakat Nyata"),
+    INVESTMENT_DEPOSIT("Setoran Investasi"),
+    RECONCILIATION_ADJUSTMENT("Penyesuaian Rekonsiliasi Saldo")
 }
 
 enum class TransactionResetScope(val label: String) {
@@ -80,6 +86,11 @@ enum class TrendChartSeriesMode(val label: String) {
     BALANCE("Saldo")
 }
 
+enum class InvestmentTransactionKind(val label: String) {
+    DEPOSIT("Setoran Dana"),
+    WITHDRAWAL("Penarikan ke Dompet")
+}
+
 data class Account(
     val id: String,
     val name: String,
@@ -98,7 +109,10 @@ data class Wallet(
     val note: String = "",
     val isArchived: Boolean = false,
     val isBuiltIn: Boolean = false,
-    val isDemoData: Boolean = false
+    val isDemoData: Boolean = false,
+    val lastActualBalanceRupiah: Long? = null,
+    val lastReconciledEpochDay: Long? = null,
+    val lastReconciledAtMillis: Long? = null
 ) {
     fun toAccount(): Account = Account(
         id = id,
@@ -117,7 +131,10 @@ data class WalletTransfer(
     val dateEpochDay: Long,
     val note: String = "",
     val isDemoData: Boolean = false,
-    val createdAtMillis: Long = System.currentTimeMillis()
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val feeRupiah: Long = 0L,
+    val feeTransactionId: String? = null,
+    val linkedGoalId: String? = null
 )
 
 data class WalletHistoryEntry(
@@ -130,7 +147,9 @@ data class WalletHistoryEntry(
     val isTransfer: Boolean,
     val isBeforeInitialDate: Boolean = false,
     val sourceTransactionId: String? = null,
-    val sourceTransferId: String? = null
+    val sourceTransferId: String? = null,
+    val isInvestment: Boolean = false,
+    val sourceInvestmentTxId: String? = null
 )
 
 data class WalletBalanceItem(
@@ -143,7 +162,25 @@ data class WalletBalanceItem(
     val transactionCount: Int,
     val transferCount: Int,
     val preInitialTransactionCount: Int = 0,
-    val historyEntries: List<WalletHistoryEntry> = emptyList()
+    val historyEntries: List<WalletHistoryEntry> = emptyList(),
+    val earmarkedForGoalsRupiah: Long = 0L,
+    val availableUnallocatedBalanceRupiah: Long = currentBalanceRupiah,
+    val actualBalanceDiscrepancyRupiah: Long? = null,
+    val daysSinceLastCheck: Long? = null,
+    val needsReconciliationReminder: Boolean = false
+)
+
+data class WalletReconciliationLog(
+    val id: String,
+    val walletId: String,
+    val ledgerBalanceRupiah: Long,
+    val actualBalanceRupiah: Long,
+    val discrepancyRupiah: Long,
+    val reason: String,
+    val adjustmentTransactionId: String? = null,
+    val checkedDateEpochDay: Long,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val isDemoData: Boolean = false
 )
 
 data class UnallocatedSummary(
@@ -181,7 +218,8 @@ data class Transaction(
     val nature: TransactionNature = TransactionNature.STANDARD,
     val linkedDebtId: String? = null,
     val linkedGoalId: String? = null,
-    val isWalletAllocated: Boolean = true
+    val isWalletAllocated: Boolean = true,
+    val linkedTransferId: String? = null
 ) {
     fun effectiveNature(categoryMap: Map<String, Category> = emptyMap()): TransactionNature {
         if (nature != TransactionNature.STANDARD) return nature
@@ -190,7 +228,11 @@ data class Transaction(
             categoryId == "cat_loan_receipt" || cat?.incomeRole == CategoryIncomeRole.LOAN_RECEIPT ->
                 TransactionNature.LOAN_RECEIPT
             categoryId == "cat_debt_payment" -> TransactionNature.DEBT_PAYMENT
+            categoryId == "cat_receivable_disbursement" -> TransactionNature.RECEIVABLE_DISBURSEMENT
+            categoryId == "cat_receivable_interest" -> TransactionNature.RECEIVABLE_INTEREST
             categoryId == "cat_goal_transfer" -> TransactionNature.GOAL_TRANSFER
+            categoryId == "cat_zakat_payment" -> TransactionNature.ZAKAT_PAYMENT
+            categoryId == "cat_reconciliation" -> TransactionNature.RECONCILIATION_ADJUSTMENT
             else -> TransactionNature.STANDARD
         }
     }
@@ -215,7 +257,9 @@ data class DebtItem(
     val priority: DebtPriority = DebtPriority.MEDIUM,
     val monthlyInterestPercent: Double? = null,
     val latePenaltyRupiah: Long? = null,
-    val minimumPaymentRupiah: Long? = null
+    val minimumPaymentRupiah: Long? = null,
+    val sourceWalletId: String? = null,
+    val disbursementTransactionId: String? = null
 )
 
 data class DebtPayment(
@@ -224,7 +268,9 @@ data class DebtPayment(
     val amountRupiah: Long,
     val paidDateEpochDay: Long,
     val note: String,
-    val isDemoData: Boolean = false
+    val isDemoData: Boolean = false,
+    val interestOrFeeRupiah: Long = 0L,
+    val walletId: String? = null
 )
 
 data class DebtSummaryItem(
@@ -234,7 +280,8 @@ data class DebtSummaryItem(
     val paymentCount: Int,
     val payments: List<DebtPayment>,
     val isPaidOff: Boolean,
-    val isOverdue: Boolean
+    val isOverdue: Boolean,
+    val totalInterestOrFeePaidRupiah: Long = 0L
 )
 
 data class GoalItem(
@@ -255,13 +302,48 @@ data class GoalContribution(
     val isDemoData: Boolean = false
 )
 
+data class GoalAllocation(
+    val id: String,
+    val goalId: String,
+    val walletId: String,
+    val amountRupiah: Long,
+    val dateEpochDay: Long,
+    val note: String = "",
+    val isDemoData: Boolean = false,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+data class GoalUsage(
+    val id: String,
+    val goalId: String,
+    val walletId: String,
+    val amountRupiah: Long,
+    val dateEpochDay: Long,
+    val note: String = "",
+    val linkedTransactionId: String? = null,
+    val isDemoData: Boolean = false,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+data class GoalWalletBreakdown(
+    val walletId: String,
+    val walletName: String,
+    val virtualAllocatedRupiah: Long,
+    val realTransferredRupiah: Long,
+    val spentRupiah: Long
+)
+
 data class GoalSummaryItem(
     val goal: GoalItem,
     val collectedRupiah: Long,
     val remainingRupiah: Long,
     val progressRatio: Float,
     val monthlyEstimateRupiah: Long?,
-    val contributionCount: Int
+    val contributionCount: Int,
+    val virtualAllocatedRupiah: Long = 0L,
+    val realTransferredRupiah: Long = 0L,
+    val spentFromGoalRupiah: Long = 0L,
+    val walletBreakdowns: List<GoalWalletBreakdown> = emptyList()
 )
 
 data class ShoppingItem(
@@ -287,6 +369,85 @@ data class AssetItem(
     val currentEstimatedValueRupiah: Long,
     val note: String,
     val isDemoData: Boolean = false
+)
+
+data class InvestmentAccount(
+    val id: String,
+    val name: String,
+    val providerName: String,
+    val instrumentType: String,
+    val note: String = "",
+    val isArchived: Boolean = false,
+    val isDemoData: Boolean = false,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+data class InvestmentTransaction(
+    val id: String,
+    val investmentAccountId: String,
+    val walletId: String,
+    val kind: InvestmentTransactionKind,
+    val amountRupiah: Long,
+    val feeRupiah: Long = 0L,
+    val feeTransactionId: String? = null,
+    val dateEpochDay: Long,
+    val note: String = "",
+    val isDemoData: Boolean = false,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+data class InvestmentValuation(
+    val id: String,
+    val investmentAccountId: String,
+    val valuationRupiah: Long,
+    val dateEpochDay: Long,
+    val sourceNote: String = "",
+    val isDemoData: Boolean = false,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+data class InvestmentAccountSummary(
+    val account: InvestmentAccount,
+    val totalDepositedRupiah: Long,
+    val totalWithdrawnRupiah: Long,
+    val netPrincipalRupiah: Long,
+    val totalFeesRupiah: Long,
+    val currentValuationRupiah: Long?,
+    val lastValuationDateEpochDay: Long?,
+    val lastValuationSourceNote: String,
+    val unrealizedGainLossRupiah: Long?,
+    val transactions: List<InvestmentTransaction>,
+    val valuations: List<InvestmentValuation>
+)
+
+data class ZakatConfig(
+    val isEnabled: Boolean = false,
+    val nisabAnnualRupiah: Long = 0L,
+    val nisabReferenceYear: Int = 2026,
+    val nisabSourceLabel: String = "Belum diverifikasi pengguna — rujuk SK BAZNAS resmi",
+    val nisabSourceUrl: String = "https://baznas.go.id/zakat-penghasilan",
+    val nisabUpdatedEpochDay: Long? = null,
+    val isNisabVerified: Boolean = false,
+    val salaryCategoryIds: List<String> = listOf("cat_salary"),
+    val virtualEarmarkedRupiah: Long = 0L,
+    val updatedAtMillis: Long = 0L
+)
+
+data class ZakatSummary(
+    val config: ZakatConfig,
+    val monthlySalaryIncomeRupiah: Long,
+    val annualizedSalaryIncomeRupiah: Long,
+    val monthlyNisabThresholdRupiah: Long,
+    val meetsNisab: Boolean,
+    val estimatedMonthlyZakatRupiah: Long,
+    val estimatedAnnualZakatRupiah: Long,
+    val virtualEarmarkedRupiah: Long,
+    val actualPaidThisMonthRupiah: Long,
+    val actualPaidThisYearRupiah: Long,
+    val remainingEstimatedToPayMonthlyRupiah: Long,
+    val needsNisabVerificationWarning: Boolean,
+    val methodDescription: String,
+    val disclaimer: String
 )
 
 data class ResetTransactionPreview(
@@ -387,7 +548,11 @@ data class DashboardSummary(
     val hasAnyDataInPeriod: Boolean,
     val totalLoanReceipts: Long = 0L,
     val totalGoalTransfers: Long = 0L,
-    val totalDebtPrincipalPaid: Long = 0L
+    val totalDebtPrincipalPaid: Long = 0L,
+    val totalReceivableDisbursements: Long = 0L,
+    val totalReceivableInterest: Long = 0L,
+    val totalZakatPaid: Long = 0L,
+    val totalReconciliationAdjustmentNet: Long = 0L
 )
 
 enum class AnalysisLabel(val label: String) {

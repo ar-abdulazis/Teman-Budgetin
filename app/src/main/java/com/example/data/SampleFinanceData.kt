@@ -217,7 +217,12 @@ object SampleFinanceData {
 
     val systemTransferCategories: List<Category> = listOf(
         Category("cat_debt_payment", "Pembayaran Utang", TransactionType.EXPENSE, 0xFFDC2626L, "credit_card", isBuiltIn = true),
-        Category("cat_goal_transfer", "Setoran Target Dana", TransactionType.EXPENSE, 0xFF0D9488L, "savings", isBuiltIn = true)
+        Category("cat_goal_transfer", "Setoran Target Dana", TransactionType.EXPENSE, 0xFF0D9488L, "savings", isBuiltIn = true),
+        Category("cat_transfer_fee", "Biaya Transfer & Admin", TransactionType.EXPENSE, 0xFFD97706L, "receipt_long", isBuiltIn = true),
+        Category("cat_receivable_disbursement", "Pemberian Piutang", TransactionType.EXPENSE, 0xFF0284C7L, "credit_card", isBuiltIn = true),
+        Category("cat_receivable_interest", "Bunga / Biaya Piutang", TransactionType.INCOME, 0xFF15803DL, "payments", isBuiltIn = true),
+        Category("cat_zakat_payment", "Pembayaran Zakat", TransactionType.EXPENSE, 0xFF0F766EL, "volunteer_activism", isBuiltIn = true),
+        Category("cat_reconciliation", "Penyesuaian Rekonsiliasi", TransactionType.EXPENSE, 0xFF64748BL, "account_balance", isBuiltIn = true)
     )
 
     val sampleCategories: List<Category> get() = defaultCategories

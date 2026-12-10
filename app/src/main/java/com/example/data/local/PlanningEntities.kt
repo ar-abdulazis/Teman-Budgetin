@@ -51,7 +51,10 @@ data class DebtPaymentEntity(
     val debtId: String,
     val amountRupiah: Long,
     val paidDateEpochDay: Long,
-    val note: String
+    val note: String,
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    val interestOrFeeRupiah: Long = 0L,
+    val walletId: String? = null
 ) {
     fun toDomain(): DebtPayment = DebtPayment(
         id = id,
@@ -59,7 +62,9 @@ data class DebtPaymentEntity(
         amountRupiah = amountRupiah,
         paidDateEpochDay = paidDateEpochDay,
         note = note,
-        isDemoData = false
+        isDemoData = false,
+        interestOrFeeRupiah = interestOrFeeRupiah,
+        walletId = walletId
     )
 
     companion object {
@@ -68,7 +73,9 @@ data class DebtPaymentEntity(
             debtId = item.debtId,
             amountRupiah = item.amountRupiah,
             paidDateEpochDay = item.paidDateEpochDay,
-            note = item.note
+            note = item.note,
+            interestOrFeeRupiah = item.interestOrFeeRupiah,
+            walletId = item.walletId
         )
     }
 }

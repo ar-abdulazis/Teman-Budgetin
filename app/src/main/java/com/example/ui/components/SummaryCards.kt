@@ -250,7 +250,7 @@ fun QuickAddTransactionButtons(
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
             modifier = Modifier
                 .weight(1f)
-                .height(52.dp)
+                .heightIn(min = 52.dp)
                 .testTag("btn_add_income")
         ) {
             Icon(
@@ -262,7 +262,7 @@ fun QuickAddTransactionButtons(
                 text = "Tambah Pemasukan",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 6.dp)
             )
@@ -278,7 +278,7 @@ fun QuickAddTransactionButtons(
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
             modifier = Modifier
                 .weight(1f)
-                .height(52.dp)
+                .heightIn(min = 52.dp)
                 .testTag("btn_add_expense")
         ) {
             Icon(
@@ -290,7 +290,7 @@ fun QuickAddTransactionButtons(
                 text = "Tambah Pengeluaran",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 6.dp)
             )
@@ -744,7 +744,12 @@ fun FintechTotalBalanceCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
                         text = "Total Saldo Dompet",
                         style = MaterialTheme.typography.labelLarge,
@@ -1105,6 +1110,7 @@ fun ConciseActionSummaryCard(
                     color = if (topBudget.usageRatio >= 1f) finColors.expenseContainer else finColors.warningContainer,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .testTag("near_limit_budget_alert")
                 ) {
                     Row(
@@ -1117,7 +1123,7 @@ fun ConciseActionSummaryCard(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.WarningAmber,

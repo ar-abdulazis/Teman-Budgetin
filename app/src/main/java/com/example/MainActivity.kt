@@ -95,6 +95,7 @@ import com.example.ui.screens.ProfilScreen
 import com.example.ui.screens.TransaksiScreen
 import com.example.ui.screens.TujuanScreen
 import com.example.ui.screens.UtangScreen
+import com.example.ui.screens.ZakatScreen
 import com.example.ui.theme.TemanBudgetinTheme
 import com.example.viewmodel.MainUiState
 import com.example.viewmodel.MainViewModel
@@ -117,6 +118,7 @@ const val ROUTE_KELUARGA = "keluarga"
 const val ROUTE_LAPORAN = "laporan"
 const val ROUTE_KATEGORI = "kategori"
 const val ROUTE_ASET = "aset"
+const val ROUTE_ZAKAT = "zakat"
 const val ROUTE_PROFIL = "profil"
 
 private data class MainNavTab(
@@ -400,6 +402,7 @@ fun TemanBudgetinApp(
         routeNow == ROUTE_LAPORAN ||
         routeNow == ROUTE_KATEGORI ||
         routeNow == ROUTE_ASET ||
+        routeNow == ROUTE_ZAKAT ||
         routeNow == ROUTE_PROFIL
 
     var activeConflictDialogItem by remember { mutableStateOf<SyncConflictItem?>(null) }
@@ -668,6 +671,18 @@ fun TemanBudgetinApp(
                                 viewModel.addGoalContribution(goalId, amt, note, sourceAccountId)
                             },
                             onDeleteGoal = { viewModel.deleteGoal(it) },
+                            onAddGoalAllocation = { goalId, walletId, amt, note ->
+                                viewModel.addGoalAllocation(goalId, walletId, amt, note)
+                            },
+                            onDeleteGoalAllocation = { allocId ->
+                                viewModel.deleteGoalAllocation(allocId)
+                            },
+                            onRecordGoalRealTransfer = { goalId, fromId, toId, amt, dateDay, fee, note ->
+                                viewModel.recordGoalRealTransfer(goalId, fromId, toId, amt, dateDay, fee, note)
+                            },
+                            onRecordGoalUsage = { goalId, walletId, amt, dateDay, note, alsoExpense, catId ->
+                                viewModel.recordGoalUsage(goalId, walletId, amt, dateDay, note, alsoExpense, catId)
+                            },
                             onDismissCloudMessages = { viewModel.dismissCloudMessages() },
                             onRetrySync = { viewModel.manualSyncNow() },
                             onOpenSyncCenter = { showSyncCenterSheet = true }
@@ -684,6 +699,7 @@ fun TemanBudgetinApp(
                             onOpenFamily = { navController.navigate(ROUTE_KELUARGA) },
                             onOpenCategories = { navController.navigate(ROUTE_KATEGORI) },
                             onOpenAssets = { navController.navigate(ROUTE_ASET) },
+                            onOpenZakat = { navController.navigate(ROUTE_ZAKAT) },
                             onOpenProfile = { navController.navigate(ROUTE_PROFIL) },
                             onOpenSyncCenter = { showSyncCenterSheet = true },
                             onOpenWallets = { openWallets() },
@@ -730,17 +746,28 @@ fun TemanBudgetinApp(
                             onToggleArchiveWallet = { walletId, archive ->
                                 viewModel.toggleArchiveWallet(walletId, archive)
                             },
-                            onRecordTransfer = { fromId, toId, amount, dateDay, note ->
+                            onRecordTransfer = { fromId, toId, amount, dateDay, note, fee, goalId ->
                                 viewModel.recordWalletTransfer(
                                     fromWalletId = fromId,
                                     toWalletId = toId,
                                     amountRupiah = amount,
                                     dateEpochDay = dateDay,
-                                    note = note
+                                    note = note,
+                                    feeRupiah = fee,
+                                    linkedGoalId = goalId
                                 )
                             },
                             onDeleteTransfer = { transferId ->
                                 viewModel.deleteWalletTransfer(transferId)
+                            },
+                            onRecordReconciliation = { walletId, actualBal, reason, recordAdj, checkedDate ->
+                                viewModel.recordWalletReconciliation(
+                                    walletId = walletId,
+                                    actualBalanceRupiah = actualBal,
+                                    reason = reason,
+                                    recordAdjustmentTx = recordAdj,
+                                    checkedDateEpochDay = checkedDate
+                                )
                             },
                             onAllocateLegacyTransaction = { txId, targetWalletId ->
                                 viewModel.allocateLegacyTransaction(txId, targetWalletId)
@@ -842,8 +869,32 @@ fun TemanBudgetinApp(
                                 )
                             },
                             onDeleteAsset = { viewModel.deleteAsset(it) },
+                            onSaveInvestmentAccount = { existingId, name, provider, instrument, note ->
+                                viewModel.saveInvestmentAccount(existingId, name, provider, instrument, note)
+                            },
+                            onDeleteInvestmentAccount = { viewModel.deleteInvestmentAccount(it) },
+                            onRecordInvestmentTransaction = { invId, walletId, kind, amt, fee, dateDay, note ->
+                                viewModel.recordInvestmentTransaction(invId, walletId, kind, amt, fee, dateDay, note)
+                            },
+                            onDeleteInvestmentTransaction = { viewModel.deleteInvestmentTransaction(it) },
+                            onRecordInvestmentValuation = { invId, valAmt, dateDay, sourceNote ->
+                                viewModel.recordInvestmentValuation(invId, valAmt, dateDay, sourceNote)
+                            },
                             onDismissCloudMessages = { viewModel.dismissCloudMessages() },
                             onRetrySync = { viewModel.manualSyncNow() }
+                        )
+                    }
+
+                    composable(ROUTE_ZAKAT) {
+                        ZakatScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onToggleDemoMode = { viewModel.setDemoMode(it) },
+                            onUpdateZakatConfig = { viewModel.updateZakatConfig(it) },
+                            onRecordZakatPayment = { amt, walletId, dateDay, note ->
+                                viewModel.recordZakatPayment(amt, walletId, dateDay, note)
+                            },
+                            onDismissCloudMessages = { viewModel.dismissCloudMessages() }
                         )
                     }
 
@@ -902,7 +953,7 @@ fun TemanBudgetinApp(
                             uiState = uiState,
                             onBack = { navController.popBackStack() },
                             onToggleDemoMode = { viewModel.setDemoMode(it) },
-                            onSaveDebt = { existingId, kind, party, principal, dueDay, schedule, note, priority, interestPct, penaltyRupiah, minPayRupiah ->
+                            onSaveDebt = { existingId, kind, party, principal, dueDay, schedule, note, priority, interestPct, penaltyRupiah, minPayRupiah, srcWalletId, deductOnCreate ->
                                 viewModel.saveDebt(
                                     existingId = existingId,
                                     kind = kind,
@@ -914,11 +965,21 @@ fun TemanBudgetinApp(
                                     priority = priority,
                                     monthlyInterestPercent = interestPct,
                                     latePenaltyRupiah = penaltyRupiah,
-                                    minimumPaymentRupiah = minPayRupiah
+                                    minimumPaymentRupiah = minPayRupiah,
+                                    sourceWalletId = srcWalletId,
+                                    deductFromWalletOnCreate = deductOnCreate
                                 )
                             },
-                            onRecordPayment = { debtId, amt, paidDay, note, alsoRecordTx, accountId ->
-                                viewModel.recordDebtPayment(debtId, amt, paidDay, note, alsoRecordTx, accountId)
+                            onRecordPayment = { debtId, amt, paidDay, note, alsoRecordTx, accountId, interestOrFee ->
+                                viewModel.recordDebtPayment(
+                                    debtId = debtId,
+                                    amountRupiah = amt,
+                                    paidDateEpochDay = paidDay,
+                                    note = note,
+                                    alsoRecordTransaction = alsoRecordTx,
+                                    accountId = accountId,
+                                    interestOrFeeRupiah = interestOrFee
+                                )
                             },
                             onDeleteDebt = { viewModel.deleteDebt(it) },
                             onDismissCloudMessages = { viewModel.dismissCloudMessages() },

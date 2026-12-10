@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.PhoneAndroid
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -121,9 +123,18 @@ fun DompetScreen(
         toWalletId: String,
         amountRupiah: Long,
         dateEpochDay: Long,
-        note: String
+        note: String,
+        feeRupiah: Long,
+        linkedGoalId: String?
     ) -> Boolean,
     onDeleteTransfer: (transferId: String) -> Unit,
+    onRecordReconciliation: (
+        walletId: String,
+        actualBalanceRupiah: Long,
+        reason: String,
+        recordAdjustmentTx: Boolean,
+        checkedDateEpochDay: Long
+    ) -> Boolean = { _, _, _, _, _ -> false },
     onAllocateLegacyTransaction: (txId: String, targetWalletId: String) -> Unit,
     onAllocateLegacyTransactionsBatch: (txIds: List<String>, targetWalletId: String) -> Unit,
     onDismissMessages: () -> Unit,
@@ -150,6 +161,7 @@ fun DompetScreen(
     var editingWallet by remember { mutableStateOf<Wallet?>(null) }
     var showCreateWalletDialog by remember { mutableStateOf(false) }
     var showTransferDialog by remember { mutableStateOf(false) }
+    var reconcilingWalletItem by remember { mutableStateOf<WalletBalanceItem?>(null) }
     var showUnallocatedDialog by remember(initialOpenUnallocated) { mutableStateOf(initialOpenUnallocated) }
     var showArchivedSection by remember { mutableStateOf(false) }
 
@@ -178,12 +190,34 @@ fun DompetScreen(
     if (showTransferDialog && activeWallets.size >= 2) {
         WalletTransferDialog(
             activeWalletItems = activeWalletItems,
+            goalSummaries = uiState.goalSummaries,
             referenceDay = uiState.referenceDay,
             onDismiss = { showTransferDialog = false },
-            onConfirm = { fromId, toId, amount, date, note ->
-                val ok = onRecordTransfer(fromId, toId, amount, date, note)
+            onConfirm = { fromId, toId, amount, date, note, fee, goalId ->
+                val ok = onRecordTransfer(fromId, toId, amount, date, note, fee, goalId)
                 if (ok) {
                     showTransferDialog = false
+                }
+            }
+        )
+    }
+
+    if (reconcilingWalletItem != null) {
+        val targetItem = reconcilingWalletItem!!
+        WalletReconciliationDialog(
+            item = targetItem,
+            referenceDay = uiState.referenceDay,
+            onDismiss = { reconcilingWalletItem = null },
+            onConfirm = { actualBalance, reason, recordAdjTx, checkedDate ->
+                val ok = onRecordReconciliation(
+                    targetItem.wallet.id,
+                    actualBalance,
+                    reason,
+                    recordAdjTx,
+                    checkedDate
+                )
+                if (ok) {
+                    reconcilingWalletItem = null
                 }
             }
         )
@@ -201,14 +235,21 @@ fun DompetScreen(
     }
 
     if (selectedWalletItem != null) {
+        val walletReconLogs = remember(selectedWalletItem.wallet.id, uiState.walletReconciliations) {
+            uiState.walletReconciliations.filter { it.walletId == selectedWalletItem.wallet.id }
+        }
         WalletDetailSheet(
             item = selectedWalletItem,
+            reconciliationLogs = walletReconLogs,
             canArchive = !selectedWalletItem.wallet.isArchived && activeWallets.size > 1,
             onDismiss = { selectedWalletId = null },
             onEdit = {
                 val target = selectedWalletItem.wallet
                 selectedWalletId = null
                 editingWallet = target
+            },
+            onReconcile = {
+                reconcilingWalletItem = selectedWalletItem
             },
             onToggleArchive = {
                 onToggleArchiveWallet(selectedWalletItem.wallet.id, !selectedWalletItem.wallet.isArchived)
@@ -609,6 +650,30 @@ private fun WalletSummaryCard(
                 }
             }
 
+            if (item.earmarkedForGoalsRupiah > 0L) {
+                Text(
+                    text = "Dialokasikan virtual ke tujuan: ${RupiahFormatter.format(item.earmarkedForGoalsRupiah)} • Saldo bebas: ${RupiahFormatter.format(item.availableUnallocatedBalanceRupiah)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = finColors.info
+                )
+            }
+
+            if (wallet.lastActualBalanceRupiah != null) {
+                val diff = item.actualBalanceDiscrepancyRupiah ?: 0L
+                val dateLabel = DateUtils.formatShortDate(wallet.lastReconciledEpochDay ?: 0L)
+                Text(
+                    text = "Cek aktual ($dateLabel): ${RupiahFormatter.format(wallet.lastActualBalanceRupiah)} • Selisih ${RupiahFormatter.format(diff, includeSign = true)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (diff == 0L) finColors.income else finColors.warning
+                )
+            } else if (item.needsReconciliationReminder) {
+                Text(
+                    text = "Belum pernah dicocokkan dengan saldo aktual (pencatatan manual)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = finColors.warning
+                )
+            }
+
             if (wallet.note.isNotBlank()) {
                 Text(
                     text = wallet.note,
@@ -627,7 +692,8 @@ private fun WalletSummaryCard(
                 Text(
                     text = "Saldo awal ${RupiahFormatter.format(wallet.initialBalanceRupiah)} per ${DateUtils.formatShortDate(wallet.initialBalanceDateEpochDay)}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
                 Text(
                     text = "Rincian >",
@@ -644,9 +710,11 @@ private fun WalletSummaryCard(
 @Composable
 private fun WalletDetailSheet(
     item: WalletBalanceItem,
+    reconciliationLogs: List<com.example.model.WalletReconciliationLog>,
     canArchive: Boolean,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
+    onReconcile: () -> Unit,
     onToggleArchive: () -> Unit,
     onDeleteTransfer: (String) -> Unit
 ) {
@@ -712,6 +780,30 @@ private fun WalletDetailSheet(
                     DetailMetricRow("Pengeluaran di dompet", "- ${RupiahFormatter.format(item.totalExpenseRupiah)}", finColors.expense)
                     DetailMetricRow("Transfer masuk", "+ ${RupiahFormatter.format(item.totalTransferInRupiah)}", finColors.info)
                     DetailMetricRow("Transfer keluar", "- ${RupiahFormatter.format(item.totalTransferOutRupiah)}", MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (item.earmarkedForGoalsRupiah > 0L) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        DetailMetricRow("Dialokasikan virtual tujuan", RupiahFormatter.format(item.earmarkedForGoalsRupiah), finColors.info)
+                        DetailMetricRow("Saldo bebas tersedia", RupiahFormatter.format(item.availableUnallocatedBalanceRupiah))
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                    if (wallet.lastActualBalanceRupiah != null) {
+                        val diff = item.actualBalanceDiscrepancyRupiah ?: 0L
+                        DetailMetricRow(
+                            "Saldo aktual (${DateUtils.formatShortDate(wallet.lastReconciledEpochDay ?: 0L)})",
+                            RupiahFormatter.format(wallet.lastActualBalanceRupiah)
+                        )
+                        DetailMetricRow(
+                            "Selisih terhadap saldo tercatat",
+                            RupiahFormatter.format(diff, includeSign = true),
+                            if (diff == 0L) finColors.income else finColors.warning
+                        )
+                    } else {
+                        Text(
+                            text = "Pencocokan saldo aktual belum pernah dicatat. Pemeriksaan bersifat manual (tidak terhubung real-time ke bank/e-wallet).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     if (item.preInitialTransactionCount > 0) {
                         Text(
                             text = "Catatan: ${item.preInitialTransactionCount} transaksi sebelum tanggal saldo awal tetap tampil di riwayat tanpa mengubah saldo.",
@@ -720,6 +812,18 @@ private fun WalletDetailSheet(
                         )
                     }
                 }
+            }
+
+            Button(
+                onClick = onReconcile,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("btn_reconcile_wallet_detail")
+            ) {
+                Icon(Icons.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("Cocokkan Saldo Aktual", modifier = Modifier.padding(start = 6.dp))
             }
 
             Row(
@@ -755,6 +859,48 @@ private fun WalletDetailSheet(
                         text = if (wallet.isArchived) "Aktifkan" else "Arsipkan",
                         modifier = Modifier.padding(start = 6.dp)
                     )
+                }
+            }
+
+            if (reconciliationLogs.isNotEmpty()) {
+                Text(
+                    text = "Riwayat Pencocokan Saldo (${reconciliationLogs.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                reconciliationLogs.take(3).forEach { log ->
+                    SoftNeumorphicInset(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(10.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = DateUtils.formatShortDate(log.checkedDateEpochDay),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Selisih ${RupiahFormatter.format(log.discrepancyRupiah, includeSign = true)}",
+                                    style = TabularAmountSmall,
+                                    color = if (log.discrepancyRupiah == 0L) finColors.income else finColors.warning
+                                )
+                            }
+                            Text(
+                                text = "Tercatat ${RupiahFormatter.format(log.ledgerBalanceRupiah)} • Aktual ${RupiahFormatter.format(log.actualBalanceRupiah)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = log.reason,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1046,6 +1192,7 @@ private fun WalletEditorDialog(
 @Composable
 private fun WalletTransferDialog(
     activeWalletItems: List<WalletBalanceItem>,
+    goalSummaries: List<com.example.model.GoalSummaryItem>,
     referenceDay: Long,
     onDismiss: () -> Unit,
     onConfirm: (
@@ -1053,13 +1200,17 @@ private fun WalletTransferDialog(
         toWalletId: String,
         amountRupiah: Long,
         dateEpochDay: Long,
-        note: String
+        note: String,
+        feeRupiah: Long,
+        linkedGoalId: String?
     ) -> Unit
 ) {
     val activeWallets = remember(activeWalletItems) { activeWalletItems.map { it.wallet } }
     var fromId by remember(activeWallets) { mutableStateOf(activeWallets.firstOrNull()?.id ?: "") }
     var toId by remember(activeWallets) { mutableStateOf(activeWallets.getOrNull(1)?.id ?: "") }
     var amountText by remember { mutableStateOf("") }
+    var feeText by remember { mutableStateOf("") }
+    var selectedGoalId by remember { mutableStateOf<String?>(null) }
     var dateEpochDay by remember { mutableLongStateOf(referenceDay) }
     var note by remember { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -1081,6 +1232,7 @@ private fun WalletTransferDialog(
     }
 
     val amount = amountText.toLongOrNull() ?: 0L
+    val fee = feeText.toLongOrNull() ?: 0L
     val isValid = fromId.isNotBlank() && toId.isNotBlank() && fromId != toId && amount > 0L
 
     AlertDialog(
@@ -1156,6 +1308,59 @@ private fun WalletTransferDialog(
                         .testTag("input_transfer_amount")
                 )
 
+                OutlinedTextField(
+                    value = feeText,
+                    onValueChange = { raw -> feeText = raw.filter { it.isDigit() } },
+                    label = { Text("Biaya Admin Transfer (Opsional, Rp)") },
+                    supportingText = {
+                        Text("Dicatat sebagai transaksi biaya admin terpisah agar tidak memotong ganda.")
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_transfer_fee")
+                )
+
+                if (goalSummaries.isNotEmpty()) {
+                    Text("Tautkan ke Tujuan Dana (Opsional):", style = MaterialTheme.typography.labelMedium)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selectedGoalId == null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable { selectedGoalId = null }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Tanpa tautan tujuan", style = MaterialTheme.typography.labelMedium)
+                        }
+                        goalSummaries.forEach { g ->
+                            val selected = selectedGoalId == g.goal.id
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+                                    .clickable { selectedGoalId = g.goal.id }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(g.goal.title, style = MaterialTheme.typography.labelMedium)
+                                Text(
+                                    RupiahFormatter.formatCompact(g.collectedRupiah),
+                                    style = TabularAmountSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
                 OutlinedButton(
                     onClick = { showDatePicker = true },
                     shape = RoundedCornerShape(12.dp),
@@ -1177,11 +1382,172 @@ private fun WalletTransferDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(fromId, toId, amount, dateEpochDay, note) },
+                onClick = { onConfirm(fromId, toId, amount, dateEpochDay, note, fee, selectedGoalId) },
                 enabled = isValid,
                 modifier = Modifier.testTag("btn_confirm_wallet_transfer")
             ) {
                 Text("Catat Transfer")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Batal") }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WalletReconciliationDialog(
+    item: WalletBalanceItem,
+    referenceDay: Long,
+    onDismiss: () -> Unit,
+    onConfirm: (
+        actualBalanceRupiah: Long,
+        reason: String,
+        recordAdjustmentTx: Boolean,
+        checkedDateEpochDay: Long
+    ) -> Unit
+) {
+    val finColors = LocalFinanceColors.current
+    var actualBalanceText by remember(item) {
+        mutableStateOf(item.currentBalanceRupiah.coerceAtLeast(0L).toString())
+    }
+    var reason by remember { mutableStateOf("") }
+    var recordAdjustmentTx by remember { mutableStateOf(false) }
+    var checkedDateEpochDay by remember { mutableLongStateOf(referenceDay) }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    if (showDatePicker) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = DateUtils.epochDayToUtcMillis(checkedDateEpochDay))
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { checkedDateEpochDay = DateUtils.millisToEpochDay(it) }
+                    showDatePicker = false
+                }) { Text("Pilih") }
+            },
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Batal") } }
+        ) {
+            DatePicker(state = state)
+        }
+    }
+
+    val actualBalance = actualBalanceText.toLongOrNull() ?: 0L
+    val discrepancy = actualBalance - item.currentBalanceRupiah
+    val hasValidActual = actualBalanceText.isNotBlank()
+    val needsReason = discrepancy != 0L && reason.isBlank()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Cocokkan Saldo: ${item.wallet.name}") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .imePadding(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SoftNeumorphicInset(modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "Pencatatan manual — aplikasi tidak tersambung secara real-time dengan bank atau e-wallet. Transaksi lama tidak akan diubah.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Saldo tercatat saat ini: ${RupiahFormatter.format(item.currentBalanceRupiah)}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = actualBalanceText,
+                    onValueChange = { raw -> actualBalanceText = raw.filter { it.isDigit() } },
+                    label = { Text("Saldo Aktual Menurut Rekening/Dompet (Rp)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_reconcile_actual_balance")
+                )
+
+                if (hasValidActual) {
+                    SoftNeumorphicInset(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Selisih:", style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                text = RupiahFormatter.format(discrepancy, includeSign = true),
+                                style = TabularAmountSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (discrepancy == 0L) finColors.income else finColors.warning
+                            )
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = { showDatePicker = true },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                ) {
+                    Icon(Icons.Outlined.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text("Tanggal cek: ${DateUtils.formatShortDate(checkedDateEpochDay)}", modifier = Modifier.padding(start = 8.dp))
+                }
+
+                OutlinedTextField(
+                    value = reason,
+                    onValueChange = { reason = it },
+                    label = {
+                        Text(if (discrepancy != 0L) "Alasan / Keterangan Selisih (Wajib)" else "Catatan Pengecekan (Opsional)")
+                    },
+                    placeholder = { Text("Contoh: Ada biaya admin bank / uang receh belum tercatat") },
+                    isError = needsReason,
+                    maxLines = 3,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_reconcile_reason")
+                )
+
+                if (discrepancy != 0L) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable { recordAdjustmentTx = !recordAdjustmentTx }
+                            .testTag("checkbox_reconcile_adjustment_tx")
+                    ) {
+                        Checkbox(
+                            checked = recordAdjustmentTx,
+                            onCheckedChange = { recordAdjustmentTx = it }
+                        )
+                        Text(
+                            text = "Catat transaksi penyesuaian saldo baru (${RupiahFormatter.format(kotlin.math.abs(discrepancy))}) agar saldo tercatat sama dengan aktual. Transaksi lama tetap utuh.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirm(actualBalance, reason, recordAdjustmentTx, checkedDateEpochDay)
+                },
+                enabled = hasValidActual && !needsReason,
+                modifier = Modifier.testTag("btn_confirm_wallet_reconcile")
+            ) {
+                Text("Simpan Pengecekan")
             }
         },
         dismissButton = {

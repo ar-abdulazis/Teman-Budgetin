@@ -256,10 +256,10 @@ class SyncAndConflictLogicTest {
     }
 
     @Test
-    fun `room database preserves version 5 and non-destructive migrations`() {
+    fun `room database preserves version 6 and non-destructive migrations`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = TemanBudgetinDatabase.getInstance(context)
-        assertEquals(5, db.openHelper.readableDatabase.version)
+        assertEquals(6, db.openHelper.readableDatabase.version)
     }
 
     @Test

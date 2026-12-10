@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
@@ -15,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -346,25 +349,49 @@ fun IncomeExpenseLineChartCard(
                 }
             }
 
-            // Explicit Legend with Shape + Color + Totals
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                LegendSeriesBadge(
-                    label = "Pemasukan (Garis Utuh)",
-                    amountText = RupiahFormatter.formatCompact(totalIncome),
-                    color = finColors.income,
-                    isDashed = false,
-                    modifier = Modifier.weight(1f)
-                )
-                LegendSeriesBadge(
-                    label = "Pengeluaran (Garis Putus)",
-                    amountText = RupiahFormatter.formatCompact(totalExpense),
-                    color = finColors.expense,
-                    isDashed = true,
-                    modifier = Modifier.weight(1f)
-                )
+            // Explicit Legend with Shape + Color + Totals (responsive wrap on compact widths / high fontScale)
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                if (maxWidth < 340.dp) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LegendSeriesBadge(
+                            label = "Pemasukan (Garis Utuh)",
+                            amountText = RupiahFormatter.formatCompact(totalIncome),
+                            color = finColors.income,
+                            isDashed = false,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        LegendSeriesBadge(
+                            label = "Pengeluaran (Garis Putus)",
+                            amountText = RupiahFormatter.formatCompact(totalExpense),
+                            color = finColors.expense,
+                            isDashed = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        LegendSeriesBadge(
+                            label = "Pemasukan (Garis Utuh)",
+                            amountText = RupiahFormatter.formatCompact(totalIncome),
+                            color = finColors.income,
+                            isDashed = false,
+                            modifier = Modifier.weight(1f)
+                        )
+                        LegendSeriesBadge(
+                            label = "Pengeluaran (Garis Putus)",
+                            amountText = RupiahFormatter.formatCompact(totalExpense),
+                            color = finColors.expense,
+                            isDashed = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
 
             val hasNonZero = trendPoints.any { it.incomeRupiah > 0L || it.expenseRupiah > 0L }
@@ -411,19 +438,30 @@ fun IncomeExpenseLineChartCard(
                                 }
                                 .testTag("line_chart_canvas")
                         ) {
-                            val leftPad = 62.dp.toPx()
+                            val yLabelLayouts = listOf(0f, 0.5f, 1f).map { fraction ->
+                                val valAtLine = (maxVal * fraction).toLong()
+                                fraction to textMeasurer.measure(
+                                    text = RupiahFormatter.formatCompact(valAtLine),
+                                    style = labelStyle
+                                )
+                            }
+                            val xLabelLayouts = trendPoints.map { pt ->
+                                textMeasurer.measure(text = pt.label, style = labelStyle)
+                            }
+                            val maxYLabelWidth = yLabelLayouts.maxOfOrNull { it.second.size.width }?.toFloat() ?: 0f
+                            val maxXLabelHeight = xLabelLayouts.maxOfOrNull { it.size.height }?.toFloat() ?: 0f
+
+                            val leftPad = (maxYLabelWidth + 10.dp.toPx()).coerceAtLeast(52.dp.toPx())
                             val rightPad = 14.dp.toPx()
                             val topPad = 14.dp.toPx()
-                            val bottomPad = 28.dp.toPx()
+                            val bottomPad = (maxXLabelHeight + 12.dp.toPx()).coerceAtLeast(26.dp.toPx())
 
                             val plotWidth = (size.width - leftPad - rightPad).coerceAtLeast(40f)
                             val plotHeight = (size.height - topPad - bottomPad).coerceAtLeast(40f)
 
                             // Y-Axis Gridlines + Rupiah Labels (0%, 50%, 100%)
-                            val steps = listOf(0f, 0.5f, 1f)
-                            steps.forEach { fraction ->
+                            yLabelLayouts.forEach { (fraction, measured) ->
                                 val y = topPad + plotHeight * (1f - fraction)
-                                val valAtLine = (maxVal * fraction).toLong()
                                 drawLine(
                                     color = gridLineColor,
                                     start = Offset(leftPad, y),
@@ -431,15 +469,11 @@ fun IncomeExpenseLineChartCard(
                                     strokeWidth = 1.dp.toPx(),
                                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
                                 )
-                                val measured = textMeasurer.measure(
-                                    text = RupiahFormatter.formatCompact(valAtLine),
-                                    style = labelStyle
-                                )
                                 drawText(
                                     textLayoutResult = measured,
                                     topLeft = Offset(
                                         x = (leftPad - measured.size.width - 6.dp.toPx()).coerceAtLeast(0f),
-                                        y = y - measured.size.height / 2f
+                                        y = (y - measured.size.height / 2f).coerceIn(0f, topPad + plotHeight - measured.size.height / 2f)
                                     )
                                 )
                             }
@@ -499,15 +533,19 @@ fun IncomeExpenseLineChartCard(
                                 )
                             }
 
-                            // Draw Points & X-Axis Labels
-                            val xLabelInterval = when {
-                                count <= 7 -> 1
-                                else -> 2
-                            }
-                            trendPoints.forEachIndexed { idx, pt ->
+                            // Draw Points & collision-free X-Axis Labels
+                            var lastDrawnRightX = Float.NEGATIVE_INFINITY
+                            val minXGapPx = 6.dp.toPx()
+                            val lastLabelWidth = xLabelLayouts.lastOrNull()?.size?.width?.toFloat() ?: 0f
+                            val lastLabelLeft = if (count > 0) {
+                                (xFor(count - 1) - lastLabelWidth / 2f)
+                                    .coerceIn(leftPad - 4f, (size.width - lastLabelWidth).coerceAtLeast(leftPad - 4f))
+                            } else Float.POSITIVE_INFINITY
+
+                            trendPoints.forEachIndexed { idx, _ ->
                                 val x = xFor(idx)
-                                val yInc = yFor(pt.incomeRupiah)
-                                val yExp = yFor(pt.expenseRupiah)
+                                val yInc = yFor(trendPoints[idx].incomeRupiah)
+                                val yExp = yFor(trendPoints[idx].expenseRupiah)
                                 val isSelected = idx == clampedSel
 
                                 // Income point: solid filled circle
@@ -530,19 +568,22 @@ fun IncomeExpenseLineChartCard(
                                     style = Stroke(width = 2.5.dp.toPx())
                                 )
 
-                                if (idx % xLabelInterval == 0 || idx == count - 1) {
-                                    val xMeasured = textMeasurer.measure(
-                                        text = pt.label,
-                                        style = labelStyle
-                                    )
+                                val xMeasured = xLabelLayouts[idx]
+                                val drawX = (x - xMeasured.size.width / 2f)
+                                    .coerceIn(leftPad - 4f, (size.width - xMeasured.size.width).coerceAtLeast(leftPad - 4f))
+                                val drawRight = drawX + xMeasured.size.width
+                                val isLast = idx == count - 1
+                                val fitsAfterPrev = drawX >= lastDrawnRightX + minXGapPx
+                                val collidesWithLast = !isLast && (drawRight + minXGapPx > lastLabelLeft)
+                                if (fitsAfterPrev && !collidesWithLast) {
                                     drawText(
                                         textLayoutResult = xMeasured,
                                         topLeft = Offset(
-                                            x = (x - xMeasured.size.width / 2f)
-                                                .coerceIn(leftPad - 8f, size.width - xMeasured.size.width),
+                                            x = drawX,
                                             y = topPad + plotHeight + 8.dp.toPx()
                                         )
                                     )
+                                    lastDrawnRightX = drawRight
                                 }
                             }
                         }
@@ -723,7 +764,7 @@ private fun LegendSeriesBadge(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -827,7 +868,7 @@ fun SelectableTrendChartCard(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 44.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(
                                     if (selected) MaterialTheme.colorScheme.surface
@@ -848,7 +889,8 @@ fun SelectableTrendChartCard(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (selected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -856,10 +898,10 @@ fun SelectableTrendChartCard(
                 }
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
@@ -940,17 +982,29 @@ fun SelectableTrendChartCard(
                                 }
                                 .testTag("selectable_trend_canvas")
                         ) {
-                            val leftPad = 62.dp.toPx()
+                            val yLabelLayouts = listOf(0f, 0.5f, 1f).map { fraction ->
+                                val valAtLine = minVal + (range * fraction).toLong()
+                                fraction to textMeasurer.measure(
+                                    text = RupiahFormatter.formatCompact(valAtLine),
+                                    style = labelStyle
+                                )
+                            }
+                            val xLabelLayouts = trendPoints.map { pt ->
+                                textMeasurer.measure(text = pt.label, style = labelStyle)
+                            }
+                            val maxYLabelWidth = yLabelLayouts.maxOfOrNull { it.second.size.width }?.toFloat() ?: 0f
+                            val maxXLabelHeight = xLabelLayouts.maxOfOrNull { it.size.height }?.toFloat() ?: 0f
+
+                            val leftPad = (maxYLabelWidth + 10.dp.toPx()).coerceAtLeast(52.dp.toPx())
                             val rightPad = 14.dp.toPx()
                             val topPad = 14.dp.toPx()
-                            val bottomPad = 28.dp.toPx()
+                            val bottomPad = (maxXLabelHeight + 12.dp.toPx()).coerceAtLeast(26.dp.toPx())
 
                             val plotWidth = (size.width - leftPad - rightPad).coerceAtLeast(40f)
                             val plotHeight = (size.height - topPad - bottomPad).coerceAtLeast(40f)
 
-                            listOf(0f, 0.5f, 1f).forEach { fraction ->
+                            yLabelLayouts.forEach { (fraction, measured) ->
                                 val y = topPad + plotHeight * (1f - fraction)
-                                val valAtLine = minVal + (range * fraction).toLong()
                                 drawLine(
                                     color = gridLineColor,
                                     start = Offset(leftPad, y),
@@ -958,15 +1012,11 @@ fun SelectableTrendChartCard(
                                     strokeWidth = 1.dp.toPx(),
                                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
                                 )
-                                val measured = textMeasurer.measure(
-                                    text = RupiahFormatter.formatCompact(valAtLine),
-                                    style = labelStyle
-                                )
                                 drawText(
                                     textLayoutResult = measured,
                                     topLeft = Offset(
                                         x = (leftPad - measured.size.width - 6.dp.toPx()).coerceAtLeast(0f),
-                                        y = y - measured.size.height / 2f
+                                        y = (y - measured.size.height / 2f).coerceIn(0f, topPad + plotHeight - measured.size.height / 2f)
                                     )
                                 )
                             }
@@ -1018,8 +1068,15 @@ fun SelectableTrendChartCard(
                                 )
                             }
 
-                            val xLabelInterval = if (count <= 7) 1 else 2
-                            trendPoints.forEachIndexed { idx, pt ->
+                            var lastDrawnRightX = Float.NEGATIVE_INFINITY
+                            val minXGapPx = 6.dp.toPx()
+                            val lastLabelWidth = xLabelLayouts.lastOrNull()?.size?.width?.toFloat() ?: 0f
+                            val lastLabelLeft = if (count > 0) {
+                                (xFor(count - 1) - lastLabelWidth / 2f)
+                                    .coerceIn(leftPad - 4f, (size.width - lastLabelWidth).coerceAtLeast(leftPad - 4f))
+                            } else Float.POSITIVE_INFINITY
+
+                            trendPoints.forEachIndexed { idx, _ ->
                                 val x = xFor(idx)
                                 val y = yFor(seriesValues[idx])
                                 val isSelected = idx == clampedSel
@@ -1033,15 +1090,23 @@ fun SelectableTrendChartCard(
                                     radius = if (isSelected) 5.dp.toPx() else 3.dp.toPx(),
                                     center = Offset(x, y)
                                 )
-                                if (idx % xLabelInterval == 0 || idx == count - 1) {
-                                    val xMeasured = textMeasurer.measure(text = pt.label, style = labelStyle)
+
+                                val xMeasured = xLabelLayouts[idx]
+                                val drawX = (x - xMeasured.size.width / 2f)
+                                    .coerceIn(leftPad - 4f, (size.width - xMeasured.size.width).coerceAtLeast(leftPad - 4f))
+                                val drawRight = drawX + xMeasured.size.width
+                                val isLast = idx == count - 1
+                                val fitsAfterPrev = drawX >= lastDrawnRightX + minXGapPx
+                                val collidesWithLast = !isLast && (drawRight + minXGapPx > lastLabelLeft)
+                                if (fitsAfterPrev && !collidesWithLast) {
                                     drawText(
                                         textLayoutResult = xMeasured,
                                         topLeft = Offset(
-                                            x = (x - xMeasured.size.width / 2f).coerceIn(leftPad - 8f, size.width - xMeasured.size.width),
+                                            x = drawX,
                                             y = topPad + plotHeight + 8.dp.toPx()
                                         )
                                     )
+                                    lastDrawnRightX = drawRight
                                 }
                             }
                         }
@@ -1199,10 +1264,10 @@ fun BudgetComparisonBarChartCard(
                     )
                 }
             } else {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(
@@ -1301,9 +1366,10 @@ fun BudgetComparisonBarChartCard(
                                     )
                                 }
 
-                                Row(
+                                FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
                                         text = "Aktual ${RupiahFormatter.formatCompact(item.spentRupiah)}",

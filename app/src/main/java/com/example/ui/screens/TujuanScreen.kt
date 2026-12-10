@@ -26,19 +26,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -51,6 +55,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +73,7 @@ import com.example.calculation.RupiahFormatter
 import com.example.calculation.TransactionValidator
 import com.example.model.DateRange
 import com.example.model.GoalSummaryItem
+import com.example.model.TransactionType
 import com.example.ui.components.CloudFeedbackBanner
 import com.example.ui.components.CustomDateRangePickerDialog
 import com.example.ui.components.DataModeBanner
@@ -83,6 +89,7 @@ import com.example.ui.components.SyncStatusPill
 import com.example.ui.components.matchesDateFilter
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.TabularAmountLarge
+import com.example.ui.theme.TabularAmountSmall
 import com.example.viewmodel.MainUiState
 import java.util.Locale
 
@@ -101,6 +108,26 @@ fun TujuanScreen(
     ) -> Unit,
     onAddContribution: (goalId: String, amountRupiah: Long, note: String, sourceAccountId: String?) -> Unit,
     onDeleteGoal: (goalId: String) -> Unit,
+    onAddGoalAllocation: (goalId: String, walletId: String, amountRupiah: Long, note: String) -> Boolean = { _, _, _, _ -> false },
+    onDeleteGoalAllocation: (allocationId: String) -> Unit = {},
+    onRecordGoalRealTransfer: (
+        goalId: String,
+        fromWalletId: String,
+        toWalletId: String,
+        amountRupiah: Long,
+        dateEpochDay: Long,
+        feeRupiah: Long,
+        note: String
+    ) -> Boolean = { _, _, _, _, _, _, _ -> false },
+    onRecordGoalUsage: (
+        goalId: String,
+        walletId: String,
+        amountRupiah: Long,
+        dateEpochDay: Long,
+        note: String,
+        alsoRecordExpenseTx: Boolean,
+        categoryId: String
+    ) -> Boolean = { _, _, _, _, _, _, _ -> false },
     onDismissCloudMessages: () -> Unit = {},
     onRetrySync: () -> Unit = {},
     onOpenSyncCenter: () -> Unit = {},
@@ -131,6 +158,13 @@ fun TujuanScreen(
         }
     }
 
+    val activeWalletItems = remember(uiState.walletBalances) {
+        uiState.walletBalances.filter { !it.wallet.isArchived }
+    }
+    val expenseCategories = remember(uiState.categories) {
+        uiState.categories.filter { !it.isArchived && it.type == TransactionType.EXPENSE }
+    }
+
     var showGoalDialog by remember { mutableStateOf(false) }
     var editingGoal by remember { mutableStateOf<GoalSummaryItem?>(null) }
     var titleInput by remember { mutableStateOf("") }
@@ -142,11 +176,21 @@ fun TujuanScreen(
     var showDatePicker by remember { mutableStateOf(false) }
     var formError by remember { mutableStateOf<String?>(null) }
 
-    var contribTargetGoal by remember { mutableStateOf<GoalSummaryItem?>(null) }
+    // 0 = Alokasi Virtual, 1 = Transfer Nyata, 2 = Pemakaian Dana
+    var fundActionGoal by remember { mutableStateOf<GoalSummaryItem?>(null) }
+    var fundActionMode by remember { mutableIntStateOf(0) }
     var contribAmountInput by remember { mutableStateOf("") }
+    var transferFeeInput by remember { mutableStateOf("") }
     var contribNoteInput by remember { mutableStateOf("") }
-    var contribSourceAccountId by remember(uiState.accounts) {
-        mutableStateOf<String?>(uiState.accounts.firstOrNull()?.id)
+    var selectedWalletId by remember(activeWalletItems) {
+        mutableStateOf(activeWalletItems.firstOrNull()?.wallet?.id ?: "")
+    }
+    var transferToWalletId by remember(activeWalletItems) {
+        mutableStateOf(activeWalletItems.getOrNull(1)?.wallet?.id ?: "")
+    }
+    var usageRecordExpenseTx by remember { mutableStateOf(true) }
+    var usageCategoryId by remember(expenseCategories) {
+        mutableStateOf(expenseCategories.firstOrNull()?.id ?: "cat_groceries")
     }
     var contribError by remember { mutableStateOf<String?>(null) }
 
@@ -309,11 +353,11 @@ fun TujuanScreen(
         )
     }
 
-    if (contribTargetGoal != null) {
-        val target = contribTargetGoal!!
+    if (fundActionGoal != null) {
+        val target = fundActionGoal!!
         AlertDialog(
-            onDismissRequest = { contribTargetGoal = null },
-            title = { Text("Tambah Setoran: ${target.goal.title}") },
+            onDismissRequest = { fundActionGoal = null },
+            title = { Text("Kelola Dana: ${target.goal.title}") },
             text = {
                 Column(
                     modifier = Modifier
@@ -322,11 +366,59 @@ fun TujuanScreen(
                         .imePadding(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    val modes = listOf("Alokasi Virtual", "Transfer Nyata", "Pakai Dana")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        modes.forEachIndexed { idx, label ->
+                            val selected = fundActionMode == idx
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) MaterialTheme.colorScheme.primary else finColors.sunkenSurface)
+                                    .clickable {
+                                        fundActionMode = idx
+                                        contribError = null
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 8.dp)
+                                    .testTag("goal_mode_tab_$idx"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+
+                    SoftNeumorphicInset(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = when (fundActionMode) {
+                                0 -> "Alokasi virtual menandai sebagian saldo dompet untuk tujuan ini tanpa memindahkan uang nyata dan tanpa mencatat pemasukan/pengeluaran."
+                                1 -> "Transfer nyata memindahkan uang antar dompet dan menautkannya ke tujuan ini (bukan pemasukan/pengeluaran konsumsi)."
+                                else -> "Catat pemakaian dana tujuan. Anda dapat memilih untuk sekaligus mencatat transaksi pengeluaran nyata di dompet."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
                     OutlinedTextField(
                         value = contribAmountInput,
                         onValueChange = { contribAmountInput = it.filter { c -> c.isDigit() }.take(12); contribError = null },
                         prefix = { Text("Rp ") },
-                        label = { Text("Nominal Setoran") },
+                        label = {
+                            Text(
+                                when (fundActionMode) {
+                                    0 -> "Nominal Alokasi Virtual"
+                                    1 -> "Nominal Transfer Nyata"
+                                    else -> "Nominal Pemakaian Dana"
+                                }
+                            )
+                        },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         isError = contribError != null,
@@ -339,6 +431,153 @@ fun TujuanScreen(
                         },
                         modifier = Modifier.fillMaxWidth().testTag("input_goal_contrib_amount")
                     )
+
+                    if (fundActionMode == 1) {
+                        OutlinedTextField(
+                            value = transferFeeInput,
+                            onValueChange = { transferFeeInput = it.filter { c -> c.isDigit() }.take(12) },
+                            prefix = { Text("Rp ") },
+                            label = { Text("Biaya Admin Transfer (Opsional)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("input_goal_transfer_fee")
+                        )
+                    }
+
+                    if (fundActionMode == 0 || fundActionMode == 2) {
+                        Text(
+                            text = if (fundActionMode == 0) "Pilih Dompet Alokasi:" else "Pilih Dompet Sumber:",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            activeWalletItems.forEach { wItem ->
+                                val selected = selectedWalletId == wItem.wallet.id
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (selected) MaterialTheme.colorScheme.primary else finColors.sunkenSurface)
+                                        .clickable { selectedWalletId = wItem.wallet.id }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                        .testTag("goal_wallet_opt_${wItem.wallet.id}"),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = wItem.wallet.name,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Bebas ${RupiahFormatter.formatCompact(wItem.availableUnallocatedBalanceRupiah)} • Dialokasi ${RupiahFormatter.formatCompact(wItem.earmarkedForGoalsRupiah)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        text = RupiahFormatter.formatCompact(wItem.currentBalanceRupiah),
+                                        style = TabularAmountSmall,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        if (activeWalletItems.size < 2) {
+                            Text(
+                                text = "Transfer nyata membutuhkan minimal 2 dompet aktif. Tambahkan dompet baru di menu Dompet atau gunakan Alokasi Virtual.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = finColors.warning
+                            )
+                        } else {
+                            Text("Dari Dompet:", style = MaterialTheme.typography.labelSmall)
+                            activeWalletItems.forEach { wItem ->
+                                val selected = selectedWalletId == wItem.wallet.id
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (selected) MaterialTheme.colorScheme.primary else finColors.sunkenSurface)
+                                        .clickable {
+                                            selectedWalletId = wItem.wallet.id
+                                            if (transferToWalletId == wItem.wallet.id) {
+                                                transferToWalletId = activeWalletItems.firstOrNull { it.wallet.id != wItem.wallet.id }?.wallet?.id ?: ""
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(wItem.wallet.name, style = MaterialTheme.typography.labelMedium, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                                    Text(RupiahFormatter.formatCompact(wItem.currentBalanceRupiah), style = TabularAmountSmall, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                                }
+                            }
+                            Text("Ke Dompet Tujuan:", style = MaterialTheme.typography.labelSmall)
+                            activeWalletItems.filter { it.wallet.id != selectedWalletId }.forEach { wItem ->
+                                val selected = transferToWalletId == wItem.wallet.id
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else finColors.sunkenSurface)
+                                        .clickable { transferToWalletId = wItem.wallet.id }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(wItem.wallet.name, style = MaterialTheme.typography.labelMedium)
+                                    Text(RupiahFormatter.formatCompact(wItem.currentBalanceRupiah), style = TabularAmountSmall)
+                                }
+                            }
+                        }
+                    }
+
+                    if (fundActionMode == 2) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable { usageRecordExpenseTx = !usageRecordExpenseTx }
+                                .testTag("checkbox_goal_usage_expense")
+                        ) {
+                            Checkbox(
+                                checked = usageRecordExpenseTx,
+                                onCheckedChange = { usageRecordExpenseTx = it }
+                            )
+                            Text(
+                                text = "Catat juga sebagai transaksi pengeluaran nyata dari dompet",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        if (usageRecordExpenseTx && expenseCategories.isNotEmpty()) {
+                            Text("Kategori Pengeluaran:", style = MaterialTheme.typography.labelSmall)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                expenseCategories.take(8).forEach { cat ->
+                                    val selected = usageCategoryId == cat.id
+                                    Box(
+                                        modifier = Modifier
+                                            .heightIn(min = 44.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else finColors.sunkenSurface)
+                                            .clickable { usageCategoryId = cat.id }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(cat.name, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     OutlinedTextField(
                         value = contribNoteInput,
                         onValueChange = { contribNoteInput = it },
@@ -346,51 +585,6 @@ fun TujuanScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text("Sumber Dana Transfer (Opsional):", style = MaterialTheme.typography.labelSmall)
-                    Text(
-                        text = "Transfer mengurangi saldo akun asal dan menambah saldo target, tanpa mengurangi pemasukan historis.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (contribSourceAccountId == null) MaterialTheme.colorScheme.primary else finColors.sunkenSurface)
-                                .clickable { contribSourceAccountId = null }
-                                .padding(horizontal = 10.dp, vertical = 10.dp)
-                                .testTag("goal_contrib_acc_none"),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Text(
-                                text = "Catat saldo target saja (tanpa potong saldo akun)",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (contribSourceAccountId == null) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        uiState.accounts.forEach { acc ->
-                            val selected = contribSourceAccountId == acc.id
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (selected) MaterialTheme.colorScheme.primary else finColors.sunkenSurface)
-                                    .clickable { contribSourceAccountId = acc.id }
-                                    .padding(horizontal = 10.dp, vertical = 10.dp)
-                                    .testTag("goal_contrib_acc_${acc.id}"),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                Text(
-                                    text = "Transfer dari ${acc.name}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
                 }
             },
             confirmButton = {
@@ -399,21 +593,51 @@ fun TujuanScreen(
                         val err = TransactionValidator.validateAmount(contribAmountInput)
                         if (err != null) {
                             contribError = err
+                        } else if (selectedWalletId.isBlank()) {
+                            contribError = "Pilih dompet terlebih dahulu."
+                        } else if (fundActionMode == 1 && (transferToWalletId.isBlank() || transferToWalletId == selectedWalletId)) {
+                            contribError = "Pilih dompet asal dan tujuan yang berbeda."
                         } else {
-                            onAddContribution(
-                                target.goal.id,
-                                contribAmountInput.toLong(),
-                                contribNoteInput,
-                                contribSourceAccountId
-                            )
-                            contribTargetGoal = null
+                            val amt = contribAmountInput.toLong()
+                            val ok = when (fundActionMode) {
+                                0 -> onAddGoalAllocation(target.goal.id, selectedWalletId, amt, contribNoteInput)
+                                1 -> onRecordGoalRealTransfer(
+                                    target.goal.id,
+                                    selectedWalletId,
+                                    transferToWalletId,
+                                    amt,
+                                    uiState.referenceDay,
+                                    transferFeeInput.toLongOrNull() ?: 0L,
+                                    contribNoteInput
+                                )
+                                else -> onRecordGoalUsage(
+                                    target.goal.id,
+                                    selectedWalletId,
+                                    amt,
+                                    uiState.referenceDay,
+                                    contribNoteInput,
+                                    usageRecordExpenseTx,
+                                    usageCategoryId
+                                )
+                            }
+                            if (ok) {
+                                fundActionGoal = null
+                            }
                         }
                     },
                     modifier = Modifier.testTag("btn_confirm_goal_contrib")
-                ) { Text("Simpan Setoran") }
+                ) {
+                    Text(
+                        when (fundActionMode) {
+                            0 -> "Simpan Alokasi"
+                            1 -> "Catat Transfer"
+                            else -> "Catat Pemakaian"
+                        }
+                    )
+                }
             },
             dismissButton = {
-                TextButton(onClick = { contribTargetGoal = null }) { Text("Batal") }
+                TextButton(onClick = { fundActionGoal = null }) { Text("Batal") }
             }
         )
     }
@@ -649,25 +873,84 @@ fun TujuanScreen(
                             }
 
                             SoftNeumorphicInset(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Icon(Icons.Outlined.Schedule, contentDescription = null, tint = finColors.info, modifier = Modifier.size(16.dp))
-                                        Text(
-                                            text = if (item.monthlyEstimateRupiah != null) "Estimasi: ${RupiahFormatter.format(item.monthlyEstimateRupiah)}/bln" else "Tanpa batas tanggal target",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Icon(Icons.Outlined.Schedule, contentDescription = null, tint = finColors.info, modifier = Modifier.size(16.dp))
+                                            Text(
+                                                text = if (item.monthlyEstimateRupiah != null) "Estimasi: ${RupiahFormatter.format(item.monthlyEstimateRupiah)}/bln" else "Tanpa batas tanggal target",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                        if (item.goal.targetDateEpochDay != null) {
+                                            Text("Target ${DateUtils.formatShortDate(item.goal.targetDateEpochDay)}", style = MaterialTheme.typography.labelSmall, color = finColors.info, fontWeight = FontWeight.Bold)
+                                        }
                                     }
-                                    if (item.goal.targetDateEpochDay != null) {
-                                        Text("Target ${DateUtils.formatShortDate(item.goal.targetDateEpochDay)}", style = MaterialTheme.typography.labelSmall, color = finColors.info, fontWeight = FontWeight.Bold)
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("Alokasi Virtual", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(RupiahFormatter.format(item.virtualAllocatedRupiah), style = TabularAmountSmall, color = finColors.info)
+                                    }
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("Transfer Nyata & Setoran", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(RupiahFormatter.format(item.realTransferredRupiah), style = TabularAmountSmall, color = finColors.income)
+                                    }
+                                    if (item.spentFromGoalRupiah > 0L) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("Sudah Dipakai", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("- ${RupiahFormatter.format(item.spentFromGoalRupiah)}", style = TabularAmountSmall, color = finColors.expense)
+                                        }
+                                    }
+                                    if (item.walletBreakdowns.isNotEmpty()) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                                        Text("Rincian per Dompet:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        item.walletBreakdowns.forEach { wb ->
+                                            val parts = buildList {
+                                                if (wb.virtualAllocatedRupiah > 0L) add("Virtual ${RupiahFormatter.formatCompact(wb.virtualAllocatedRupiah)}")
+                                                if (wb.realTransferredRupiah > 0L) add("Transfer ${RupiahFormatter.formatCompact(wb.realTransferredRupiah)}")
+                                                if (wb.spentRupiah > 0L) add("Dipakai ${RupiahFormatter.formatCompact(wb.spentRupiah)}")
+                                            }
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text(wb.walletName, style = MaterialTheme.typography.labelSmall)
+                                                Text(parts.joinToString(" • "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                    }
+                                    val goalAllocs = uiState.goalAllocations.filter { it.goalId == item.goal.id }
+                                    if (goalAllocs.isNotEmpty()) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                                        Text("Daftar Alokasi Virtual (${goalAllocs.size}):", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        goalAllocs.take(3).forEach { alloc ->
+                                            val wName = uiState.wallets.firstOrNull { it.id == alloc.walletId }?.name ?: "Dompet"
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "$wName • ${RupiahFormatter.format(alloc.amountRupiah)}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                IconButton(
+                                                    onClick = { onDeleteGoalAllocation(alloc.id) },
+                                                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                                ) {
+                                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Hapus alokasi virtual", modifier = Modifier.size(16.dp))
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
 
                             Button(
                                 onClick = {
-                                    contribTargetGoal = item
+                                    fundActionGoal = item
+                                    fundActionMode = 0
                                     contribAmountInput = ""
+                                    transferFeeInput = ""
                                     contribNoteInput = ""
                                     contribError = null
                                 },
@@ -675,7 +958,7 @@ fun TujuanScreen(
                                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("btn_add_contrib_${item.goal.id}")
                             ) {
                                 Icon(Icons.Outlined.Savings, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text("Tambah Setoran", modifier = Modifier.padding(start = 6.dp))
+                                Text("Alokasi / Transfer / Pakai Dana", modifier = Modifier.padding(start = 6.dp))
                             }
                         }
                     }

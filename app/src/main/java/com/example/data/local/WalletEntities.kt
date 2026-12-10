@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.model.Wallet
@@ -22,7 +23,10 @@ data class WalletEntity(
     val note: String,
     val isArchived: Boolean,
     val isBuiltIn: Boolean,
-    val updatedAtMillis: Long = System.currentTimeMillis()
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+    val lastActualBalanceRupiah: Long? = null,
+    val lastReconciledEpochDay: Long? = null,
+    val lastReconciledAtMillis: Long? = null
 ) {
     fun toDomain(): Wallet = Wallet(
         id = id,
@@ -34,7 +38,10 @@ data class WalletEntity(
         note = note,
         isArchived = isArchived,
         isBuiltIn = isBuiltIn,
-        isDemoData = false
+        isDemoData = false,
+        lastActualBalanceRupiah = lastActualBalanceRupiah,
+        lastReconciledEpochDay = lastReconciledEpochDay,
+        lastReconciledAtMillis = lastReconciledAtMillis
     )
 
     companion object {
@@ -47,7 +54,10 @@ data class WalletEntity(
             ownerName = wallet.ownerName,
             note = wallet.note,
             isArchived = wallet.isArchived,
-            isBuiltIn = wallet.isBuiltIn
+            isBuiltIn = wallet.isBuiltIn,
+            lastActualBalanceRupiah = wallet.lastActualBalanceRupiah,
+            lastReconciledEpochDay = wallet.lastReconciledEpochDay,
+            lastReconciledAtMillis = wallet.lastReconciledAtMillis
         )
     }
 }
@@ -60,7 +70,11 @@ data class WalletTransferEntity(
     val amountRupiah: Long,
     val dateEpochDay: Long,
     val note: String,
-    val createdAtMillis: Long = System.currentTimeMillis()
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "0")
+    val feeRupiah: Long = 0L,
+    val feeTransactionId: String? = null,
+    val linkedGoalId: String? = null
 ) {
     fun toDomain(): WalletTransfer = WalletTransfer(
         id = id,
@@ -70,7 +84,10 @@ data class WalletTransferEntity(
         dateEpochDay = dateEpochDay,
         note = note,
         isDemoData = false,
-        createdAtMillis = createdAtMillis
+        createdAtMillis = createdAtMillis,
+        feeRupiah = feeRupiah,
+        feeTransactionId = feeTransactionId,
+        linkedGoalId = linkedGoalId
     )
 
     companion object {
@@ -81,7 +98,10 @@ data class WalletTransferEntity(
             amountRupiah = transfer.amountRupiah,
             dateEpochDay = transfer.dateEpochDay,
             note = transfer.note,
-            createdAtMillis = transfer.createdAtMillis
+            createdAtMillis = transfer.createdAtMillis,
+            feeRupiah = transfer.feeRupiah,
+            feeTransactionId = transfer.feeTransactionId,
+            linkedGoalId = transfer.linkedGoalId
         )
     }
 }

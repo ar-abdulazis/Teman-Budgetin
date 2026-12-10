@@ -829,12 +829,21 @@ fun TransaksiScreen(
                                         )
                                     }
                                     if (nature != TransactionNature.STANDARD) {
-                                        val badgeBg = if (nature == TransactionNature.LOAN_RECEIPT) finColors.warningContainer else finColors.infoContainer
-                                        val badgeFg = if (nature == TransactionNature.LOAN_RECEIPT) finColors.warning else finColors.info
+                                        val isWarningNature = nature == TransactionNature.LOAN_RECEIPT ||
+                                            nature == TransactionNature.RECEIVABLE_DISBURSEMENT ||
+                                            nature == TransactionNature.RECONCILIATION_ADJUSTMENT
+                                        val badgeBg = if (isWarningNature) finColors.warningContainer else finColors.infoContainer
+                                        val badgeFg = if (isWarningNature) finColors.warning else finColors.info
                                         val badgeText = when (nature) {
                                             TransactionNature.LOAN_RECEIPT -> "Pinjaman"
                                             TransactionNature.DEBT_PAYMENT -> "Bayar Utang/Piutang"
+                                            TransactionNature.RECEIVABLE_DISBURSEMENT -> "Beri Piutang"
+                                            TransactionNature.RECEIVABLE_INTEREST -> "Bunga Piutang"
                                             TransactionNature.GOAL_TRANSFER -> "Transfer Target"
+                                            TransactionNature.GOAL_SPEND -> "Pakai Tujuan"
+                                            TransactionNature.INVESTMENT_DEPOSIT -> "Investasi"
+                                            TransactionNature.ZAKAT_PAYMENT -> "Zakat"
+                                            TransactionNature.RECONCILIATION_ADJUSTMENT -> "Rekonsiliasi"
                                             TransactionNature.STANDARD -> ""
                                         }
                                         Text(

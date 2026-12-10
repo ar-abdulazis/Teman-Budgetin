@@ -24,9 +24,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SyncMetadataEntity::class,
         LocalAccountProfileEntity::class,
         WalletEntity::class,
-        WalletTransferEntity::class
+        WalletTransferEntity::class,
+        GoalAllocationEntity::class,
+        GoalUsageEntity::class,
+        WalletReconciliationEntity::class,
+        ZakatSettingsEntity::class,
+        InvestmentAccountEntity::class,
+        InvestmentTransactionEntity::class,
+        InvestmentValuationEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class TemanBudgetinDatabase : RoomDatabase() {
@@ -43,6 +50,11 @@ abstract class TemanBudgetinDatabase : RoomDatabase() {
     abstract fun localProfileDao(): LocalProfileDao
     abstract fun walletDao(): WalletDao
     abstract fun walletTransferDao(): WalletTransferDao
+    abstract fun goalAllocationDao(): GoalAllocationDao
+    abstract fun goalUsageDao(): GoalUsageDao
+    abstract fun walletReconciliationDao(): WalletReconciliationDao
+    abstract fun zakatSettingsDao(): ZakatSettingsDao
+    abstract fun investmentDao(): InvestmentDao
 
     companion object {
         @Volatile
@@ -198,6 +210,127 @@ abstract class TemanBudgetinDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `wallets` ADD COLUMN `lastActualBalanceRupiah` INTEGER")
+                db.execSQL("ALTER TABLE `wallets` ADD COLUMN `lastReconciledEpochDay` INTEGER")
+                db.execSQL("ALTER TABLE `wallets` ADD COLUMN `lastReconciledAtMillis` INTEGER")
+
+                db.execSQL("ALTER TABLE `wallet_transfers` ADD COLUMN `feeRupiah` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `wallet_transfers` ADD COLUMN `feeTransactionId` TEXT")
+                db.execSQL("ALTER TABLE `wallet_transfers` ADD COLUMN `linkedGoalId` TEXT")
+
+                db.execSQL("ALTER TABLE `debt_payments` ADD COLUMN `interestOrFeeRupiah` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `debt_payments` ADD COLUMN `walletId` TEXT")
+
+                db.execSQL("ALTER TABLE `debt_metadata` ADD COLUMN `sourceWalletId` TEXT")
+                db.execSQL("ALTER TABLE `debt_metadata` ADD COLUMN `disbursementTxId` TEXT")
+
+                db.execSQL("ALTER TABLE `transaction_metadata` ADD COLUMN `linkedTransferId` TEXT")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `goal_allocations` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `goalId` TEXT NOT NULL,
+                        `walletId` TEXT NOT NULL,
+                        `amountRupiah` INTEGER NOT NULL,
+                        `dateEpochDay` INTEGER NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `goal_usages` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `goalId` TEXT NOT NULL,
+                        `walletId` TEXT NOT NULL,
+                        `amountRupiah` INTEGER NOT NULL,
+                        `dateEpochDay` INTEGER NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `linkedTransactionId` TEXT,
+                        `createdAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `wallet_reconciliations` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `walletId` TEXT NOT NULL,
+                        `ledgerBalanceRupiah` INTEGER NOT NULL,
+                        `actualBalanceRupiah` INTEGER NOT NULL,
+                        `discrepancyRupiah` INTEGER NOT NULL,
+                        `reason` TEXT NOT NULL,
+                        `adjustmentTransactionId` TEXT,
+                        `checkedDateEpochDay` INTEGER NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `zakat_settings` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `isEnabled` INTEGER NOT NULL,
+                        `nisabAnnualRupiah` INTEGER NOT NULL,
+                        `nisabReferenceYear` INTEGER NOT NULL,
+                        `nisabSourceLabel` TEXT NOT NULL,
+                        `nisabSourceUrl` TEXT NOT NULL,
+                        `nisabUpdatedEpochDay` INTEGER,
+                        `isNisabVerified` INTEGER NOT NULL,
+                        `salaryCategoryIdsJson` TEXT NOT NULL,
+                        `virtualEarmarkedRupiah` INTEGER NOT NULL,
+                        `updatedAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `investment_accounts` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `name` TEXT NOT NULL,
+                        `providerName` TEXT NOT NULL,
+                        `instrumentType` TEXT NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `isArchived` INTEGER NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `investment_transactions` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `investmentAccountId` TEXT NOT NULL,
+                        `walletId` TEXT NOT NULL,
+                        `kind` TEXT NOT NULL,
+                        `amountRupiah` INTEGER NOT NULL,
+                        `feeRupiah` INTEGER NOT NULL,
+                        `feeTransactionId` TEXT,
+                        `dateEpochDay` INTEGER NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `investment_valuations` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `investmentAccountId` TEXT NOT NULL,
+                        `valuationRupiah` INTEGER NOT NULL,
+                        `dateEpochDay` INTEGER NOT NULL,
+                        `sourceNote` TEXT NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): TemanBudgetinDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -205,7 +338,7 @@ abstract class TemanBudgetinDatabase : RoomDatabase() {
                     TemanBudgetinDatabase::class.java,
                     "teman_budgetin_local.db"
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { INSTANCE = it }
             }

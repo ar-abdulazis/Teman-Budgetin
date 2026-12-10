@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -85,6 +86,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.calculation.DateUtils
@@ -872,8 +874,9 @@ fun ProfilScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 760.dp)
+                .imePadding()
                 .testTag("profil_screen_list"),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Header + Back
@@ -1245,7 +1248,7 @@ fun ProfilScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("btn_offline_go_to_login")
                             ) {
                                 Text("Masuk atau Daftar Akun Cloud")
@@ -1267,7 +1270,9 @@ fun ProfilScreen(
                                     },
                                     enabled = !isActionBusy,
                                     shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
                                 ) {
                                     Text("Hubungkan Akun Google")
                                 }
@@ -1276,7 +1281,9 @@ fun ProfilScreen(
                                 OutlinedButton(
                                     onClick = { showLinkEmailDialog = true },
                                     shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
                                 ) {
                                     Icon(Icons.Outlined.Email, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Text("Hubungkan Tautan Email", modifier = Modifier.padding(start = 6.dp))
@@ -1323,7 +1330,8 @@ fun ProfilScreen(
                                             text = "${opt.code}\n${opt.symbol}",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                            textAlign = TextAlign.Center
                                         )
                                     }
                                 }
@@ -1360,14 +1368,15 @@ fun ProfilScreen(
                                         .testTag("profil_theme_${pref.name.lowercase()}")
                                 ) {
                                     Box(
-                                        modifier = Modifier.padding(vertical = 10.dp),
+                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = shortLabel,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                            textAlign = TextAlign.Center
                                         )
                                     }
                                 }
@@ -1442,34 +1451,70 @@ fun ProfilScreen(
                             )
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = {
-                                    val stamp = DateUtils.formatShortDate(DateUtils.todayEpochDay()).replace(" ", "_")
-                                    exportBackupLauncher.launch("teman_budgetin_backup_$stamp.json")
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("btn_backup_export_json")
-                            ) {
-                                Icon(Icons.Outlined.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text("Ekspor JSON", modifier = Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val exportBackupAction = {
+                                val stamp = DateUtils.formatShortDate(DateUtils.todayEpochDay()).replace(" ", "_")
+                                exportBackupLauncher.launch("teman_budgetin_backup_$stamp.json")
                             }
-                            OutlinedButton(
-                                onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("btn_backup_import_json")
-                            ) {
-                                Icon(Icons.Outlined.RestorePage, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text("Pulihkan JSON", modifier = Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
+                            val importBackupAction = {
+                                importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            }
+                            if (maxWidth < 330.dp) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = exportBackupAction,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("btn_backup_export_json")
+                                    ) {
+                                        Icon(Icons.Outlined.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Text("Ekspor JSON", modifier = Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    OutlinedButton(
+                                        onClick = importBackupAction,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("btn_backup_import_json")
+                                    ) {
+                                        Icon(Icons.Outlined.RestorePage, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Text("Pulihkan JSON", modifier = Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = exportBackupAction,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("btn_backup_export_json")
+                                    ) {
+                                        Icon(Icons.Outlined.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Text("Ekspor JSON", modifier = Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    OutlinedButton(
+                                        onClick = importBackupAction,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("btn_backup_import_json")
+                                    ) {
+                                        Icon(Icons.Outlined.RestorePage, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Text("Pulihkan JSON", modifier = Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
                             }
                         }
 
@@ -1527,7 +1572,7 @@ fun ProfilScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("btn_profil_password_security")
                             ) {
                                 Icon(Icons.Outlined.Key, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1542,7 +1587,7 @@ fun ProfilScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("btn_profil_sign_out")
                             ) {
                                 Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1562,7 +1607,7 @@ fun ProfilScreen(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("btn_profil_delete_account")
                         ) {
                             Icon(Icons.Outlined.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))

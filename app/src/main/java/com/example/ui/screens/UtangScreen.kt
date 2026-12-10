@@ -119,7 +119,9 @@ fun UtangScreen(
         priority: DebtPriority,
         monthlyInterestPercent: Double?,
         latePenaltyRupiah: Long?,
-        minimumPaymentRupiah: Long?
+        minimumPaymentRupiah: Long?,
+        sourceWalletId: String?,
+        deductFromWalletOnCreate: Boolean
     ) -> Unit,
     onRecordPayment: (
         debtId: String,
@@ -127,7 +129,8 @@ fun UtangScreen(
         paidDateEpochDay: Long,
         note: String,
         alsoRecordTransaction: Boolean,
-        accountId: String
+        accountId: String,
+        interestOrFeeRupiah: Long
     ) -> Unit,
     onDeleteDebt: (debtId: String) -> Unit,
     onDismissCloudMessages: () -> Unit = {},
@@ -172,6 +175,10 @@ fun UtangScreen(
         FinanceCalculator.sortDebtSummaries(filtered, sortOrder)
     }
 
+    val selectableWallets = remember(uiState.wallets, uiState.accounts) {
+        uiState.wallets.filter { !it.isArchived }.map { it.toAccount() }.ifEmpty { uiState.accounts }
+    }
+
     var showDebtDialog by remember { mutableStateOf(false) }
     var editingDebt by remember { mutableStateOf<DebtSummaryItem?>(null) }
     var kindInput by remember { mutableStateOf(DebtKind.DEBT) }
@@ -186,15 +193,21 @@ fun UtangScreen(
     var hasDueDate by remember { mutableStateOf(true) }
     var dueDateEpochDay by remember { mutableLongStateOf(uiState.referenceDay + 30L) }
     var showDueDatePicker by remember { mutableStateOf(false) }
+    var deductWalletOnCreate by remember { mutableStateOf(false) }
+    var sourceWalletId by remember(selectableWallets) {
+        mutableStateOf(selectableWallets.firstOrNull()?.id ?: "")
+    }
     var debtFormError by remember { mutableStateOf<String?>(null) }
 
     var paymentTargetDebt by remember { mutableStateOf<DebtSummaryItem?>(null) }
     var payAmountInput by remember { mutableStateOf("") }
+    var payInterestInput by remember { mutableStateOf("") }
     var payNoteInput by remember { mutableStateOf("") }
     var payDateEpochDay by remember { mutableLongStateOf(uiState.referenceDay) }
+    var showPayDatePicker by remember { mutableStateOf(false) }
     var alsoRecordTx by remember { mutableStateOf(true) }
-    var selectedAccountId by remember(uiState.accounts) {
-        mutableStateOf(uiState.accounts.firstOrNull()?.id ?: "")
+    var selectedAccountId by remember(selectableWallets) {
+        mutableStateOf(selectableWallets.firstOrNull()?.id ?: "")
     }
     var payError by remember { mutableStateOf<String?>(null) }
 
@@ -213,6 +226,8 @@ fun UtangScreen(
         minPaymentInput = ""
         hasDueDate = true
         dueDateEpochDay = uiState.referenceDay + 30L
+        deductWalletOnCreate = false
+        sourceWalletId = selectableWallets.firstOrNull()?.id ?: ""
         debtFormError = null
         showDebtDialog = true
     }
@@ -230,6 +245,8 @@ fun UtangScreen(
         minPaymentInput = item.debt.minimumPaymentRupiah?.toString() ?: ""
         hasDueDate = item.debt.dueDateEpochDay != null
         dueDateEpochDay = item.debt.dueDateEpochDay ?: (uiState.referenceDay + 30L)
+        deductWalletOnCreate = false
+        sourceWalletId = item.debt.sourceWalletId ?: selectableWallets.firstOrNull()?.id ?: ""
         debtFormError = null
         showDebtDialog = true
     }
@@ -261,6 +278,28 @@ fun UtangScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showDueDatePicker = false }) { Text("Batal") }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
+    if (showPayDatePicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = DateUtils.epochDayToUtcMillis(payDateEpochDay)
+        )
+        DatePickerDialog(
+            onDismissRequest = { showPayDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let {
+                        payDateEpochDay = DateUtils.millisToEpochDay(it)
+                    }
+                    showPayDatePicker = false
+                }) { Text("Pilih") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPayDatePicker = false }) { Text("Batal") }
             }
         ) {
             DatePicker(state = pickerState)
@@ -398,6 +437,58 @@ fun UtangScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (editingDebt == null && kindInput == DebtKind.RECEABLE) {
+                        SoftNeumorphicInset(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "Pokok pinjaman yang diberikan (piutang) tidak dihitung sebagai pengeluaran konsumsi.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clickable { deductWalletOnCreate = !deductWalletOnCreate }
+                                        .testTag("checkbox_receivable_deduct_wallet")
+                                ) {
+                                    Checkbox(
+                                        checked = deductWalletOnCreate,
+                                        onCheckedChange = { deductWalletOnCreate = it }
+                                    )
+                                    Text(
+                                        text = "Potong langsung dari saldo dompet sumber",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                if (deductWalletOnCreate) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("Pilih dompet sumber:", style = MaterialTheme.typography.labelSmall)
+                                        selectableWallets.forEach { acc ->
+                                            val selected = acc.id == sourceWalletId
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 48.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(if (selected) MaterialTheme.colorScheme.primary else finColors.sunkenSurface)
+                                                    .clickable { sourceWalletId = acc.id }
+                                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                                contentAlignment = Alignment.CenterStart
+                                            ) {
+                                                Text(
+                                                    text = acc.name,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (debtFormError != null) {
                         Text(debtFormError!!, style = MaterialTheme.typography.bodySmall, color = finColors.expense)
                     }
@@ -411,6 +502,8 @@ fun UtangScreen(
                             debtFormError = "Nama pihak wajib diisi."
                         } else if (amtErr != null) {
                             debtFormError = amtErr
+                        } else if (editingDebt == null && kindInput == DebtKind.RECEABLE && deductWalletOnCreate && sourceWalletId.isBlank()) {
+                            debtFormError = "Pilih dompet sumber terlebih dahulu."
                         } else {
                             onSaveDebt(
                                 editingDebt?.debt?.id,
@@ -423,7 +516,9 @@ fun UtangScreen(
                                 priorityInput,
                                 interestInput.toDoubleOrNull(),
                                 penaltyInput.toLongOrNull(),
-                                minPaymentInput.toLongOrNull()
+                                minPaymentInput.toLongOrNull(),
+                                if (deductWalletOnCreate) sourceWalletId else null,
+                                deductWalletOnCreate
                             )
                             showDebtDialog = false
                         }
@@ -439,9 +534,12 @@ fun UtangScreen(
 
     if (paymentTargetDebt != null) {
         val target = paymentTargetDebt!!
+        val isReceivable = target.debt.kind == DebtKind.RECEABLE
         AlertDialog(
             onDismissRequest = { paymentTargetDebt = null },
-            title = { Text("Catat Pembayaran: ${target.debt.partyName}") },
+            title = {
+                Text(if (isReceivable) "Terima Pengembalian: ${target.debt.partyName}" else "Catat Pembayaran: ${target.debt.partyName}")
+            },
             text = {
                 Column(
                     modifier = Modifier
@@ -459,7 +557,7 @@ fun UtangScreen(
                         value = payAmountInput,
                         onValueChange = { payAmountInput = it.filter { c -> c.isDigit() }.take(12); payError = null },
                         prefix = { Text("Rp ") },
-                        label = { Text("Nominal Pembayaran") },
+                        label = { Text("Nominal Pokok Pembayaran") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         isError = payError != null,
@@ -472,6 +570,31 @@ fun UtangScreen(
                         },
                         modifier = Modifier.fillMaxWidth().testTag("input_debt_payment_amount")
                     )
+                    OutlinedTextField(
+                        value = payInterestInput,
+                        onValueChange = { payInterestInput = it.filter { c -> c.isDigit() }.take(12) },
+                        prefix = { Text("Rp ") },
+                        label = { Text(if (isReceivable) "Bunga / Biaya Tambahan (Opsional)" else "Bunga / Denda Tambahan (Opsional)") },
+                        supportingText = {
+                            Text(
+                                if (isReceivable) {
+                                    "Dicatat terpisah sebagai imbalan/bunga piutang, bukan pokok."
+                                } else {
+                                    "Dicatat terpisah agar tidak memotong pokok utang."
+                                }
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("input_debt_payment_interest")
+                    )
+                    OutlinedButton(
+                        onClick = { showPayDatePicker = true },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Outlined.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text("Tanggal: ${DateUtils.formatShortDate(payDateEpochDay)}", modifier = Modifier.padding(start = 8.dp))
+                    }
                     OutlinedTextField(
                         value = payNoteInput,
                         onValueChange = { payNoteInput = it },
@@ -488,14 +611,18 @@ fun UtangScreen(
                     ) {
                         Checkbox(checked = alsoRecordTx, onCheckedChange = { alsoRecordTx = it })
                         Text(
-                            text = "Catat juga pada transaksi akun (mengurangi saldo & sisa utang; pelunasan pokok tidak dihitung sebagai pendapatan)",
+                            text = if (isReceivable) {
+                                "Catat penerimaan ke dompet tujuan (pengembalian pokok piutang tidak dihitung sebagai pemasukan baru)"
+                            } else {
+                                "Catat pengeluaran di dompet sumber (cicilan pokok utang tidak dihitung pengeluaran konsumsi)"
+                            },
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
                     if (alsoRecordTx) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Akun transaksi:", style = MaterialTheme.typography.labelSmall)
-                            uiState.accounts.forEach { acc ->
+                            Text(if (isReceivable) "Dompet penerima:" else "Dompet pembayar:", style = MaterialTheme.typography.labelSmall)
+                            selectableWallets.forEach { acc ->
                                 val selected = acc.id == selectedAccountId
                                 Box(
                                     modifier = Modifier
@@ -526,7 +653,15 @@ fun UtangScreen(
                         if (err != null) payError = err
                         else if (dateErr != null) payError = dateErr
                         else {
-                            onRecordPayment(target.debt.id, payAmountInput.toLong(), payDateEpochDay, payNoteInput, alsoRecordTx, selectedAccountId)
+                            onRecordPayment(
+                                target.debt.id,
+                                payAmountInput.toLong(),
+                                payDateEpochDay,
+                                payNoteInput,
+                                alsoRecordTx,
+                                selectedAccountId,
+                                payInterestInput.toLongOrNull() ?: 0L
+                            )
                             paymentTargetDebt = null
                         }
                     },
@@ -926,6 +1061,7 @@ fun UtangScreen(
                                             item.debt.minimumPaymentRupiah?.takeIf { it > 0L }?.let { add("Min. ${RupiahFormatter.format(it)}") }
                                             item.debt.monthlyInterestPercent?.takeIf { it > 0.0 }?.let { add("Bunga $it%/bln") }
                                             item.debt.latePenaltyRupiah?.takeIf { it > 0L }?.let { add("Denda ${RupiahFormatter.format(it)}") }
+                                            item.totalInterestOrFeePaidRupiah.takeIf { it > 0L }?.let { add("Bunga/biaya tercatat ${RupiahFormatter.format(it)}") }
                                         }
                                         if (extraDetails.isNotEmpty()) {
                                             Text(extraDetails.joinToString(" • "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -936,7 +1072,13 @@ fun UtangScreen(
                                             item.payments.take(3).forEach { pay ->
                                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                                     Text(DateUtils.formatShortDate(pay.paidDateEpochDay), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    Text(RupiahFormatter.format(pay.amountRupiah), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = finColors.income)
+                                                    val interestLabel = if (pay.interestOrFeeRupiah > 0L) " (+${RupiahFormatter.formatCompact(pay.interestOrFeeRupiah)} biaya)" else ""
+                                                    Text(
+                                                        text = RupiahFormatter.format(pay.amountRupiah) + interestLabel,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = finColors.income
+                                                    )
                                                 }
                                             }
                                         }
@@ -948,6 +1090,7 @@ fun UtangScreen(
                                         onClick = {
                                             paymentTargetDebt = item
                                             payAmountInput = ""
+                                            payInterestInput = ""
                                             payNoteInput = ""
                                             payDateEpochDay = uiState.referenceDay
                                             payError = null
@@ -956,7 +1099,10 @@ fun UtangScreen(
                                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("btn_pay_debt_${item.debt.id}")
                                     ) {
                                         Icon(Icons.Outlined.Payments, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Text("Catat Pembayaran", modifier = Modifier.padding(start = 6.dp))
+                                        Text(
+                                            text = if (item.debt.kind == DebtKind.RECEABLE) "Catat Pengembalian" else "Catat Pembayaran",
+                                            modifier = Modifier.padding(start = 6.dp)
+                                        )
                                     }
                                 } else {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

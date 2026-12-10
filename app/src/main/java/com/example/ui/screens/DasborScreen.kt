@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -155,29 +156,39 @@ fun DasborScreen(
                         }
                         showCustomRangeDialog = false
                     },
-                    modifier = Modifier.testTag("confirm_custom_date_range")
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("confirm_custom_date_range")
                 ) {
-                    Text("Terapkan")
+                    Text("Terapkan", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCustomRangeDialog = false }) {
+                TextButton(
+                    onClick = { showCustomRangeDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Batal")
                 }
             }
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val pickerHeight = minOf(380.dp, maxHeight * 0.72f).coerceAtLeast(260.dp)
+                val pickerHeight = minOf(420.dp, maxHeight * 0.74f).coerceAtLeast(260.dp)
                 DateRangePicker(
                     state = pickerState,
+                    showModeToggle = true,
                     title = {
                         Text(
                             text = "Pilih Rentang Tanggal Khusus",
                             style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(start = 24.dp, top = 16.dp)
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)
                         )
                     },
-                    modifier = Modifier.height(pickerHeight)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(pickerHeight)
                 )
             }
         }
@@ -197,10 +208,10 @@ fun DasborScreen(
         ) {
             // Compact Modern Fintech Header with Single-Letter 'D' & 'S' Status Badges
             item {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.app_name),
@@ -208,7 +219,9 @@ fun DasborScreen(
                         color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        modifier = Modifier
+                            .align(Alignment.CenterVertically)
+                            .padding(end = 8.dp)
                     )
 
                     Row(

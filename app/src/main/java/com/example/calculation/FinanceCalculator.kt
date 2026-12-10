@@ -13,9 +13,17 @@ import com.example.model.DebtKind
 import com.example.model.DebtPayment
 import com.example.model.DebtSortOrder
 import com.example.model.DebtSummaryItem
+import com.example.model.GoalAllocation
 import com.example.model.GoalContribution
 import com.example.model.GoalItem
 import com.example.model.GoalSummaryItem
+import com.example.model.GoalUsage
+import com.example.model.GoalWalletBreakdown
+import com.example.model.InvestmentAccount
+import com.example.model.InvestmentAccountSummary
+import com.example.model.InvestmentTransaction
+import com.example.model.InvestmentTransactionKind
+import com.example.model.InvestmentValuation
 import com.example.model.RecurringDueProposal
 import com.example.model.ShoppingItem
 import com.example.model.TimeFilter
@@ -86,7 +94,11 @@ object FinanceCalculator {
         shoppingItems: List<ShoppingItem> = emptyList(),
         filter: TimeFilter,
         customRange: DateRange,
-        referenceDay: Long
+        referenceDay: Long,
+        goalAllocations: List<GoalAllocation> = emptyList(),
+        goalUsages: List<GoalUsage> = emptyList(),
+        transfers: List<WalletTransfer> = emptyList(),
+        wallets: List<Wallet> = emptyList()
     ): DashboardSummary {
         val categoryMap = categories.associateBy { it.id }
         val filtered = filterTransactions(transactions, filter, customRange, referenceDay)
@@ -117,11 +129,31 @@ object FinanceCalculator {
                     it.type == TransactionType.EXPENSE
             }
             .sumOf { it.amountRupiah }
+        val totalReceivableDisbursements = filtered
+            .filter { it.effectiveNature(categoryMap) == TransactionNature.RECEIVABLE_DISBURSEMENT }
+            .sumOf { it.amountRupiah }
+        val totalReceivableInterest = filtered
+            .filter { it.effectiveNature(categoryMap) == TransactionNature.RECEIVABLE_INTEREST }
+            .sumOf { it.amountRupiah }
+        val totalZakatPaid = filtered
+            .filter { it.effectiveNature(categoryMap) == TransactionNature.ZAKAT_PAYMENT }
+            .sumOf { it.amountRupiah }
+        val totalReconciliationNet = filtered
+            .filter { it.effectiveNature(categoryMap) == TransactionNature.RECONCILIATION_ADJUSTMENT }
+            .sumOf { if (it.type == TransactionType.INCOME) it.amountRupiah else -it.amountRupiah }
 
         val expenseSlices = calculateExpenseSlices(filtered, categories)
         val trendPoints = calculateTrendPoints(filtered, filter, customRange, referenceDay, categories)
         val budgetSummaries = calculateBudgetSummaries(transactions, categories, budgets, referenceDay)
-        val goalSummaries = calculateGoalSummaries(goals, goalContributions, referenceDay)
+        val goalSummaries = calculateGoalSummaries(
+            goals = goals,
+            contributions = goalContributions,
+            referenceDay = referenceDay,
+            goalAllocations = goalAllocations,
+            goalTransfers = transfers,
+            goalUsages = goalUsages,
+            wallets = wallets
+        )
         val debtSummaries = calculateDebtSummaries(debts, debtPayments, referenceDay)
 
         val totalBudgetLimit = budgetSummaries.sumOf { it.budget.limitRupiah }
@@ -151,7 +183,11 @@ object FinanceCalculator {
             hasAnyDataInPeriod = filtered.isNotEmpty(),
             totalLoanReceipts = totalLoanReceipts,
             totalGoalTransfers = totalGoalTransfers,
-            totalDebtPrincipalPaid = totalDebtPrincipalPaid
+            totalDebtPrincipalPaid = totalDebtPrincipalPaid,
+            totalReceivableDisbursements = totalReceivableDisbursements,
+            totalReceivableInterest = totalReceivableInterest,
+            totalZakatPaid = totalZakatPaid,
+            totalReconciliationAdjustmentNet = totalReconciliationNet
         )
     }
 
@@ -324,6 +360,7 @@ object FinanceCalculator {
             val debtPayments = (paymentsByDebt[debt.id] ?: emptyList())
                 .sortedByDescending { it.paidDateEpochDay }
             val paid = debtPayments.sumOf { it.amountRupiah }
+            val totalInterestOrFee = debtPayments.sumOf { it.interestOrFeeRupiah }
             val remaining = (debt.initialPrincipalRupiah - paid).coerceAtLeast(0L)
             val isPaidOff = remaining == 0L
             val isOverdue = !isPaidOff && debt.dueDateEpochDay != null && debt.dueDateEpochDay < referenceDay
@@ -334,7 +371,8 @@ object FinanceCalculator {
                 paymentCount = debtPayments.size,
                 payments = debtPayments,
                 isPaidOff = isPaidOff,
-                isOverdue = isOverdue
+                isOverdue = isOverdue,
+                totalInterestOrFeePaidRupiah = totalInterestOrFee
             )
         }.sortedWith(compareBy<DebtSummaryItem> { it.isPaidOff }.thenBy { it.debt.dueDateEpochDay ?: Long.MAX_VALUE })
     }
@@ -359,15 +397,32 @@ object FinanceCalculator {
     fun calculateGoalSummaries(
         goals: List<GoalItem>,
         contributions: List<GoalContribution>,
-        referenceDay: Long
+        referenceDay: Long,
+        goalAllocations: List<GoalAllocation> = emptyList(),
+        goalTransfers: List<WalletTransfer> = emptyList(),
+        goalUsages: List<GoalUsage> = emptyList(),
+        wallets: List<Wallet> = emptyList()
     ): List<GoalSummaryItem> {
         val contribByGoal = contributions.groupBy { it.goalId }
+        val allocByGoal = goalAllocations.groupBy { it.goalId }
+        val transferByGoal = goalTransfers.filter { !it.linkedGoalId.isNullOrBlank() }.groupBy { it.linkedGoalId!! }
+        val usageByGoal = goalUsages.groupBy { it.goalId }
+        val walletNameMap = wallets.associate { it.id to it.name }
+
         return goals.map { goal ->
             val goalContribs = contribByGoal[goal.id] ?: emptyList()
-            val collected = goalContribs.sumOf { it.amountRupiah }
-            val remaining = (goal.targetRupiah - collected).coerceAtLeast(0L)
+            val goalAllocs = allocByGoal[goal.id] ?: emptyList()
+            val linkedTransfers = transferByGoal[goal.id] ?: emptyList()
+            val usages = usageByGoal[goal.id] ?: emptyList()
+
+            val virtualAllocated = goalAllocs.sumOf { it.amountRupiah }
+            val legacyAndTransferSum = goalContribs.sumOf { it.amountRupiah } + linkedTransfers.sumOf { it.amountRupiah }
+            val spentSum = usages.sumOf { it.amountRupiah }
+            val netCollected = (virtualAllocated + legacyAndTransferSum - spentSum).coerceAtLeast(0L)
+
+            val remaining = (goal.targetRupiah - netCollected).coerceAtLeast(0L)
             val ratio = if (goal.targetRupiah > 0L) {
-                (collected.toFloat() / goal.targetRupiah.toFloat()).coerceIn(0f, 1f)
+                (netCollected.toFloat() / goal.targetRupiah.toFloat()).coerceIn(0f, 1f)
             } else 0f
 
             val monthlyEstimate = if (goal.targetDateEpochDay != null && remaining > 0L) {
@@ -380,13 +435,32 @@ object FinanceCalculator {
                 null
             }
 
+            val walletIds = buildSet {
+                goalAllocs.forEach { add(it.walletId) }
+                linkedTransfers.forEach { add(it.toWalletId) }
+                usages.forEach { add(it.walletId) }
+            }
+            val walletBreakdowns = walletIds.map { wId ->
+                GoalWalletBreakdown(
+                    walletId = wId,
+                    walletName = walletNameMap[wId] ?: "Dompet",
+                    virtualAllocatedRupiah = goalAllocs.filter { it.walletId == wId }.sumOf { it.amountRupiah },
+                    realTransferredRupiah = linkedTransfers.filter { it.toWalletId == wId }.sumOf { it.amountRupiah },
+                    spentRupiah = usages.filter { it.walletId == wId }.sumOf { it.amountRupiah }
+                )
+            }
+
             GoalSummaryItem(
                 goal = goal,
-                collectedRupiah = collected,
+                collectedRupiah = netCollected,
                 remainingRupiah = remaining,
                 progressRatio = ratio,
                 monthlyEstimateRupiah = monthlyEstimate,
-                contributionCount = goalContribs.size
+                contributionCount = goalContribs.size + goalAllocs.size + linkedTransfers.size,
+                virtualAllocatedRupiah = virtualAllocated,
+                realTransferredRupiah = legacyAndTransferSum,
+                spentFromGoalRupiah = spentSum,
+                walletBreakdowns = walletBreakdowns
             )
         }
     }
@@ -449,10 +523,16 @@ object FinanceCalculator {
         wallets: List<Wallet>,
         transactions: List<Transaction>,
         transfers: List<WalletTransfer>,
-        categories: List<Category> = emptyList()
+        categories: List<Category> = emptyList(),
+        goalAllocations: List<GoalAllocation> = emptyList(),
+        investmentTransactions: List<InvestmentTransaction> = emptyList(),
+        investmentAccounts: List<InvestmentAccount> = emptyList(),
+        referenceDay: Long = DateUtils.todayEpochDay()
     ): List<WalletBalanceItem> {
         val walletNameMap = wallets.associate { it.id to it.name }
-        val categoryNameMap = categories.associate { it.id to it.name }
+        val allCategories = categories + com.example.data.SampleFinanceData.systemTransferCategories
+        val categoryNameMap = allCategories.associate { it.id to it.name }
+        val investAccNameMap = investmentAccounts.associate { it.id to it.name }
 
         return wallets.map { wallet ->
             val allocatedTxs = transactions.filter {
@@ -461,10 +541,14 @@ object FinanceCalculator {
             val walletTransfers = transfers.filter {
                 it.fromWalletId == wallet.id || it.toWalletId == wallet.id
             }
+            val walletInvestTxs = investmentTransactions.filter {
+                it.walletId == wallet.id
+            }
 
             val effectiveTxs = allocatedTxs.filter { it.dateEpochDay >= wallet.initialBalanceDateEpochDay }
             val preInitialTxs = allocatedTxs.filter { it.dateEpochDay < wallet.initialBalanceDateEpochDay }
             val effectiveTransfers = walletTransfers.filter { it.dateEpochDay >= wallet.initialBalanceDateEpochDay }
+            val effectiveInvestTxs = walletInvestTxs.filter { it.dateEpochDay >= wallet.initialBalanceDateEpochDay }
 
             var totalIncome = 0L
             var totalExpense = 0L
@@ -477,7 +561,28 @@ object FinanceCalculator {
             var totalTransferOut = 0L
             effectiveTransfers.forEach { trf ->
                 if (trf.toWalletId == wallet.id) totalTransferIn += trf.amountRupiah
-                if (trf.fromWalletId == wallet.id) totalTransferOut += trf.amountRupiah
+                if (trf.fromWalletId == wallet.id) {
+                    totalTransferOut += trf.amountRupiah
+                    if (trf.feeTransactionId == null && trf.feeRupiah > 0L) {
+                        totalExpense += trf.feeRupiah
+                    }
+                }
+            }
+
+            var totalInvestOut = 0L
+            var totalInvestIn = 0L
+            effectiveInvestTxs.forEach { itx ->
+                when (itx.kind) {
+                    InvestmentTransactionKind.DEPOSIT -> {
+                        totalInvestOut += itx.amountRupiah
+                        if (itx.feeTransactionId == null && itx.feeRupiah > 0L) {
+                            totalExpense += itx.feeRupiah
+                        }
+                    }
+                    InvestmentTransactionKind.WITHDRAWAL -> {
+                        totalInvestIn += itx.amountRupiah
+                    }
+                }
             }
 
             data class RawEntry(
@@ -490,7 +595,9 @@ object FinanceCalculator {
                 val isTransfer: Boolean,
                 val isBeforeInitialDate: Boolean,
                 val sourceTransactionId: String? = null,
-                val sourceTransferId: String? = null
+                val sourceTransferId: String? = null,
+                val isInvestment: Boolean = false,
+                val sourceInvestmentTxId: String? = null
             )
 
             val rawEntries = mutableListOf<RawEntry>()
@@ -522,17 +629,42 @@ object FinanceCalculator {
                     walletNameMap[trf.toWalletId] ?: "Dompet Lain"
                 }
                 val delta = if (isInbound) trf.amountRupiah else -trf.amountRupiah
+                val feeNote = if (!isInbound && trf.feeRupiah > 0L) {
+                    " • Biaya admin ${RupiahFormatter.format(trf.feeRupiah)} (tx terpisah)"
+                } else ""
+                val goalTag = if (!trf.linkedGoalId.isNullOrBlank()) " • Tujuan dana" else ""
                 rawEntries.add(
                     RawEntry(
                         id = "trf_${trf.id}_${if (isInbound) "in" else "out"}",
                         dateEpochDay = trf.dateEpochDay,
                         sortOrder = trf.createdAtMillis,
                         title = if (isInbound) "Transfer masuk dari $otherName" else "Transfer keluar ke $otherName",
-                        subtitle = trf.note.ifBlank { "Transfer antar dompet" },
+                        subtitle = (trf.note.ifBlank { "Transfer antar dompet" }) + goalTag + feeNote,
                         deltaRupiah = delta,
                         isTransfer = true,
                         isBeforeInitialDate = isBefore,
                         sourceTransferId = trf.id
+                    )
+                )
+            }
+
+            walletInvestTxs.forEach { itx ->
+                val isBefore = itx.dateEpochDay < wallet.initialBalanceDateEpochDay
+                val accName = investAccNameMap[itx.investmentAccountId] ?: "Akun Investasi"
+                val isDeposit = itx.kind == InvestmentTransactionKind.DEPOSIT
+                val delta = if (isDeposit) -itx.amountRupiah else itx.amountRupiah
+                rawEntries.add(
+                    RawEntry(
+                        id = "inv_${itx.id}",
+                        dateEpochDay = itx.dateEpochDay,
+                        sortOrder = itx.createdAtMillis,
+                        title = if (isDeposit) "Setoran ke $accName" else "Penarikan dari $accName",
+                        subtitle = itx.note.ifBlank { "Mutasi investasi (bukan pengeluaran konsumsi)" },
+                        deltaRupiah = delta,
+                        isTransfer = true,
+                        isBeforeInitialDate = isBefore,
+                        isInvestment = true,
+                        sourceInvestmentTxId = itx.id
                     )
                 )
             }
@@ -556,21 +688,45 @@ object FinanceCalculator {
                     isTransfer = entry.isTransfer,
                     isBeforeInitialDate = entry.isBeforeInitialDate,
                     sourceTransactionId = entry.sourceTransactionId,
-                    sourceTransferId = entry.sourceTransferId
+                    sourceTransferId = entry.sourceTransferId,
+                    isInvestment = entry.isInvestment,
+                    sourceInvestmentTxId = entry.sourceInvestmentTxId
                 )
             }
 
+            val currentBalance = wallet.initialBalanceRupiah +
+                totalIncome -
+                totalExpense +
+                totalTransferIn -
+                totalTransferOut +
+                totalInvestIn -
+                totalInvestOut
+
+            val earmarkedGoals = goalAllocations
+                .filter { it.walletId == wallet.id }
+                .sumOf { it.amountRupiah }
+                .coerceAtLeast(0L)
+            val freeBalance = currentBalance - earmarkedGoals
+            val discrepancy = wallet.lastActualBalanceRupiah?.let { it - currentBalance }
+            val daysSinceCheck = wallet.lastReconciledEpochDay?.let { (referenceDay - it).coerceAtLeast(0L) }
+            val needsReminder = !wallet.isArchived && (wallet.lastReconciledEpochDay == null || (daysSinceCheck != null && daysSinceCheck > 14L))
+
             WalletBalanceItem(
                 wallet = wallet,
-                currentBalanceRupiah = wallet.initialBalanceRupiah + totalIncome - totalExpense + totalTransferIn - totalTransferOut,
+                currentBalanceRupiah = currentBalance,
                 totalIncomeRupiah = totalIncome,
                 totalExpenseRupiah = totalExpense,
                 totalTransferInRupiah = totalTransferIn,
                 totalTransferOutRupiah = totalTransferOut,
                 transactionCount = allocatedTxs.size,
-                transferCount = walletTransfers.size,
+                transferCount = walletTransfers.size + walletInvestTxs.size,
                 preInitialTransactionCount = preInitialTxs.size,
-                historyEntries = historyChronological.asReversed()
+                historyEntries = historyChronological.asReversed(),
+                earmarkedForGoalsRupiah = earmarkedGoals,
+                availableUnallocatedBalanceRupiah = freeBalance,
+                actualBalanceDiscrepancyRupiah = discrepancy,
+                daysSinceLastCheck = daysSinceCheck,
+                needsReconciliationReminder = needsReminder
             )
         }
     }
@@ -582,19 +738,18 @@ object FinanceCalculator {
         transfers: List<WalletTransfer>,
         filter: TimeFilter,
         customRange: DateRange,
-        referenceDay: Long
+        referenceDay: Long,
+        investmentTransactions: List<InvestmentTransaction> = emptyList()
     ): List<TrendPoint> {
         if (basePoints.isEmpty()) return basePoints
         val activeWallets = wallets.filter { !it.isArchived }
         val walletMap = activeWallets.associateBy { it.id }
-        val activeIds = walletMap.keys
 
         fun totalBalanceAtDay(targetDay: Long): Long {
             val baseInitial = activeWallets
                 .filter { it.initialBalanceDateEpochDay <= targetDay }
                 .sumOf { it.initialBalanceRupiah }
                 .let { sum ->
-                    // If targetDay precedes all wallets' initial date, still anchor using earliest initial sum for smooth comparison
                     if (sum == 0L && activeWallets.all { it.initialBalanceDateEpochDay > targetDay }) {
                         activeWallets.sumOf { it.initialBalanceRupiah }
                     } else sum
@@ -609,7 +764,6 @@ object FinanceCalculator {
                 }
                 .sumOf { if (it.type == TransactionType.INCOME) it.amountRupiah else -it.amountRupiah }
 
-            // Net effect across active wallets from transfers involving an archived wallet
             val transferCrossDelta = transfers
                 .filter { it.dateEpochDay <= targetDay }
                 .sumOf { trf ->
@@ -620,9 +774,19 @@ object FinanceCalculator {
                     if (outActive != null && trf.dateEpochDay >= outActive.initialBalanceDateEpochDay) d -= trf.amountRupiah
                     d
                 }
-            // Note: transfers between two active wallets cancel to 0 here automatically
-            val _unused = activeIds
-            return baseInitial + txDelta + transferCrossDelta
+
+            val investDelta = investmentTransactions
+                .filter { itx ->
+                    val wallet = walletMap[itx.walletId]
+                    wallet != null &&
+                        itx.dateEpochDay >= wallet.initialBalanceDateEpochDay &&
+                        itx.dateEpochDay <= targetDay
+                }
+                .sumOf { itx ->
+                    if (itx.kind == InvestmentTransactionKind.WITHDRAWAL) itx.amountRupiah else -itx.amountRupiah
+                }
+
+            return baseInitial + txDelta + transferCrossDelta + investDelta
         }
 
         val (start, end) = resolvePeriodBounds(filter, customRange, referenceDay)
@@ -665,6 +829,46 @@ object FinanceCalculator {
         return basePoints.mapIndexed { idx, pt ->
             val endDay = bucketEndDays.getOrElse(idx) { end }
             pt.copy(balanceRupiah = totalBalanceAtDay(endDay))
+        }
+    }
+
+    fun calculateInvestmentSummaries(
+        accounts: List<InvestmentAccount>,
+        transactions: List<InvestmentTransaction>,
+        valuations: List<InvestmentValuation>
+    ): List<InvestmentAccountSummary> {
+        val txByAcc = transactions.groupBy { it.investmentAccountId }
+        val valByAcc = valuations.groupBy { it.investmentAccountId }
+
+        return accounts.map { acc ->
+            val accTxs = (txByAcc[acc.id] ?: emptyList()).sortedByDescending { it.dateEpochDay }
+            val accVals = (valByAcc[acc.id] ?: emptyList()).sortedWith(
+                compareByDescending<InvestmentValuation> { it.dateEpochDay }.thenByDescending { it.createdAtMillis }
+            )
+            val deposited = accTxs
+                .filter { it.kind == InvestmentTransactionKind.DEPOSIT }
+                .sumOf { it.amountRupiah }
+            val withdrawn = accTxs
+                .filter { it.kind == InvestmentTransactionKind.WITHDRAWAL }
+                .sumOf { it.amountRupiah }
+            val netPrincipal = (deposited - withdrawn).coerceAtLeast(0L)
+            val totalFees = accTxs.sumOf { it.feeRupiah }
+            val latestVal = accVals.firstOrNull()
+            val unrealized = latestVal?.let { it.valuationRupiah - netPrincipal }
+
+            InvestmentAccountSummary(
+                account = acc,
+                totalDepositedRupiah = deposited,
+                totalWithdrawnRupiah = withdrawn,
+                netPrincipalRupiah = netPrincipal,
+                totalFeesRupiah = totalFees,
+                currentValuationRupiah = latestVal?.valuationRupiah,
+                lastValuationDateEpochDay = latestVal?.dateEpochDay,
+                lastValuationSourceNote = latestVal?.sourceNote ?: "",
+                unrealizedGainLossRupiah = unrealized,
+                transactions = accTxs,
+                valuations = accVals
+            )
         }
     }
 }

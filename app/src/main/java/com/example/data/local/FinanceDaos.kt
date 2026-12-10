@@ -251,6 +251,16 @@ interface WalletDao {
 
     @Query("UPDATE wallets SET isArchived = :archived, updatedAtMillis = :updatedAtMillis WHERE id = :walletId")
     suspend fun updateArchivedState(walletId: String, archived: Boolean, updatedAtMillis: Long)
+
+    @Query(
+        "UPDATE wallets SET lastActualBalanceRupiah = :actualBalanceRupiah, lastReconciledEpochDay = :checkedEpochDay, lastReconciledAtMillis = :checkedAtMillis, updatedAtMillis = :checkedAtMillis WHERE id = :walletId"
+    )
+    suspend fun updateReconciliationStatus(
+        walletId: String,
+        actualBalanceRupiah: Long,
+        checkedEpochDay: Long,
+        checkedAtMillis: Long
+    )
 }
 
 @Dao
@@ -266,6 +276,114 @@ interface WalletTransferDao {
 
     @Query("DELETE FROM wallet_transfers")
     suspend fun deleteAllTransfers()
+}
+
+@Dao
+interface GoalAllocationDao {
+    @Query("SELECT * FROM goal_allocations ORDER BY dateEpochDay DESC, createdAtMillis DESC")
+    fun observeAllGoalAllocations(): Flow<List<GoalAllocationEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGoalAllocation(entity: GoalAllocationEntity)
+
+    @Query("DELETE FROM goal_allocations WHERE id = :id")
+    suspend fun deleteGoalAllocationById(id: String)
+
+    @Query("DELETE FROM goal_allocations WHERE goalId = :goalId")
+    suspend fun deleteAllocationsForGoal(goalId: String)
+
+    @Query("DELETE FROM goal_allocations")
+    suspend fun deleteAllGoalAllocations()
+}
+
+@Dao
+interface GoalUsageDao {
+    @Query("SELECT * FROM goal_usages ORDER BY dateEpochDay DESC, createdAtMillis DESC")
+    fun observeAllGoalUsages(): Flow<List<GoalUsageEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGoalUsage(entity: GoalUsageEntity)
+
+    @Query("DELETE FROM goal_usages WHERE id = :id")
+    suspend fun deleteGoalUsageById(id: String)
+
+    @Query("DELETE FROM goal_usages WHERE goalId = :goalId")
+    suspend fun deleteUsagesForGoal(goalId: String)
+
+    @Query("DELETE FROM goal_usages")
+    suspend fun deleteAllGoalUsages()
+}
+
+@Dao
+interface WalletReconciliationDao {
+    @Query("SELECT * FROM wallet_reconciliations ORDER BY checkedDateEpochDay DESC, createdAtMillis DESC")
+    fun observeAllReconciliations(): Flow<List<WalletReconciliationEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertReconciliation(entity: WalletReconciliationEntity)
+
+    @Query("DELETE FROM wallet_reconciliations WHERE id = :id")
+    suspend fun deleteReconciliationById(id: String)
+
+    @Query("DELETE FROM wallet_reconciliations")
+    suspend fun deleteAllReconciliations()
+}
+
+@Dao
+interface ZakatSettingsDao {
+    @Query("SELECT * FROM zakat_settings WHERE id = :id LIMIT 1")
+    fun observeSettings(id: String = ZakatSettingsEntity.SINGLETON_ID): Flow<ZakatSettingsEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSettings(entity: ZakatSettingsEntity)
+
+    @Query("DELETE FROM zakat_settings")
+    suspend fun deleteAllSettings()
+}
+
+@Dao
+interface InvestmentDao {
+    @Query("SELECT * FROM investment_accounts ORDER BY isArchived ASC, createdAtMillis DESC")
+    fun observeAllAccounts(): Flow<List<InvestmentAccountEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAccount(entity: InvestmentAccountEntity)
+
+    @Query("DELETE FROM investment_accounts WHERE id = :id")
+    suspend fun deleteAccountById(id: String)
+
+    @Query("DELETE FROM investment_accounts")
+    suspend fun deleteAllAccounts()
+
+    @Query("SELECT * FROM investment_transactions ORDER BY dateEpochDay DESC, createdAtMillis DESC")
+    fun observeAllTransactions(): Flow<List<InvestmentTransactionEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTransaction(entity: InvestmentTransactionEntity)
+
+    @Query("DELETE FROM investment_transactions WHERE id = :id")
+    suspend fun deleteTransactionById(id: String)
+
+    @Query("DELETE FROM investment_transactions WHERE investmentAccountId = :accountId")
+    suspend fun deleteTransactionsForAccount(accountId: String)
+
+    @Query("DELETE FROM investment_transactions")
+    suspend fun deleteAllTransactions()
+
+    @Query("SELECT * FROM investment_valuations ORDER BY dateEpochDay DESC, createdAtMillis DESC")
+    fun observeAllValuations(): Flow<List<InvestmentValuationEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertValuation(entity: InvestmentValuationEntity)
+
+    @Query("DELETE FROM investment_valuations WHERE id = :id")
+    suspend fun deleteValuationById(id: String)
+
+    @Query("DELETE FROM investment_valuations WHERE investmentAccountId = :accountId")
+    suspend fun deleteValuationsForAccount(accountId: String)
+
+    @Query("DELETE FROM investment_valuations")
+    suspend fun deleteAllValuations()
 }
 
 

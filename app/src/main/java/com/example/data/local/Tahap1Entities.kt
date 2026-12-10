@@ -54,7 +54,9 @@ data class DebtMetadataEntity(
     val priority: String,
     val monthlyInterestPercent: Double?,
     val latePenaltyRupiah: Long?,
-    val minimumPaymentRupiah: Long?
+    val minimumPaymentRupiah: Long?,
+    val sourceWalletId: String? = null,
+    val disbursementTxId: String? = null
 ) {
     fun toPriority(): DebtPriority = runCatching {
         DebtPriority.valueOf(priority)
@@ -66,7 +68,8 @@ data class TransactionMetadataEntity(
     @PrimaryKey val txId: String,
     val nature: String,
     val linkedDebtId: String?,
-    val linkedGoalId: String?
+    val linkedGoalId: String?,
+    val linkedTransferId: String? = null
 ) {
     fun toNature(): TransactionNature = runCatching {
         TransactionNature.valueOf(nature)

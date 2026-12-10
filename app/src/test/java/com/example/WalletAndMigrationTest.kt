@@ -255,18 +255,19 @@ class WalletAndMigrationTest {
         }
         helper.writableDatabase.close()
 
-        // 2. Open with Room v5 & MIGRATION_4_5
+        // 2. Open with Room v6 & MIGRATION_4_5 + MIGRATION_5_6
         val roomDb = Room.databaseBuilder(context, TemanBudgetinDatabase::class.java, dbName)
             .addMigrations(
                 TemanBudgetinDatabase.MIGRATION_2_3,
                 TemanBudgetinDatabase.MIGRATION_3_4,
-                TemanBudgetinDatabase.MIGRATION_4_5
+                TemanBudgetinDatabase.MIGRATION_4_5,
+                TemanBudgetinDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
 
         try {
-            assertEquals(5, roomDb.openHelper.readableDatabase.version)
+            assertEquals(6, roomDb.openHelper.readableDatabase.version)
 
             val txEntities = roomDb.transactionDao().observeAllTransactions().first()
             assertEquals(2, txEntities.size)
@@ -312,6 +313,120 @@ class WalletAndMigrationTest {
             assertEquals("cat_groceries", updatedTx2.categoryId)
             assertEquals("Belanja dapur lama", updatedTx2.note)
             assertTrue(updatedTx2.toDomain().isWalletAllocated)
+        } finally {
+            roomDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun `migration 5 to 6 preserves existing wallets transfers transactions and initializes v6 tables`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "test_v5_to_v6_migration_${System.nanoTime()}.db"
+        context.deleteDatabase(dbName)
+
+        val helper = object : SQLiteOpenHelper(context, dbName, null, 5) {
+            override fun onCreate(db: SQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE `transactions` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `type` TEXT NOT NULL,
+                        `amountRupiah` INTEGER NOT NULL,
+                        `categoryId` TEXT NOT NULL,
+                        `accountId` TEXT NOT NULL,
+                        `dateEpochDay` INTEGER NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `isRecurring` INTEGER NOT NULL,
+                        `recurrenceFrequency` TEXT,
+                        `nextDueEpochDay` INTEGER,
+                        `createdAtMillis` INTEGER NOT NULL,
+                        `walletAllocationStatus` TEXT NOT NULL DEFAULT 'UNALLOCATED'
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE TABLE `budgets` (`id` TEXT NOT NULL PRIMARY KEY, `categoryId` TEXT NOT NULL, `limitRupiah` INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE `debts` (`id` TEXT NOT NULL PRIMARY KEY, `kind` TEXT NOT NULL, `partyName` TEXT NOT NULL, `initialPrincipalRupiah` INTEGER NOT NULL, `dueDateEpochDay` INTEGER, `scheduleLabel` TEXT NOT NULL, `note` TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE `debt_payments` (`id` TEXT NOT NULL PRIMARY KEY, `debtId` TEXT NOT NULL, `amountRupiah` INTEGER NOT NULL, `paidDateEpochDay` INTEGER NOT NULL, `note` TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE `goals` (`id` TEXT NOT NULL PRIMARY KEY, `title` TEXT NOT NULL, `categoryLabel` TEXT NOT NULL, `targetRupiah` INTEGER NOT NULL, `targetDateEpochDay` INTEGER)")
+                db.execSQL("CREATE TABLE `goal_contributions` (`id` TEXT NOT NULL PRIMARY KEY, `goalId` TEXT NOT NULL, `amountRupiah` INTEGER NOT NULL, `dateEpochDay` INTEGER NOT NULL, `note` TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE `shopping_items` (`id` TEXT NOT NULL PRIMARY KEY, `name` TEXT NOT NULL, `quantityLabel` TEXT NOT NULL, `estimatedPriceRupiah` INTEGER NOT NULL, `categoryId` TEXT NOT NULL, `period` TEXT NOT NULL, `isPurchased` INTEGER NOT NULL, `convertedTransactionId` TEXT, `createdAtMillis` INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE `categories` (`id` TEXT NOT NULL PRIMARY KEY, `name` TEXT NOT NULL, `type` TEXT NOT NULL, `colorHex` INTEGER NOT NULL, `iconKey` TEXT NOT NULL, `isArchived` INTEGER NOT NULL, `isBuiltIn` INTEGER NOT NULL, `incomeRole` TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE `debt_metadata` (`debtId` TEXT NOT NULL PRIMARY KEY, `priority` TEXT NOT NULL, `monthlyInterestPercent` REAL, `latePenaltyRupiah` INTEGER, `minimumPaymentRupiah` INTEGER)")
+                db.execSQL("CREATE TABLE `transaction_metadata` (`txId` TEXT NOT NULL PRIMARY KEY, `nature` TEXT NOT NULL, `linkedDebtId` TEXT, `linkedGoalId` TEXT)")
+                db.execSQL("CREATE TABLE `assets` (`id` TEXT NOT NULL PRIMARY KEY, `name` TEXT NOT NULL, `categoryLabel` TEXT NOT NULL, `ownerName` TEXT NOT NULL, `purchaseDateEpochDay` INTEGER, `purchasePriceRupiah` INTEGER NOT NULL, `currentEstimatedValueRupiah` INTEGER NOT NULL, `note` TEXT NOT NULL, `createdAtMillis` INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE `reset_logs` (`id` TEXT NOT NULL PRIMARY KEY, `scope` TEXT NOT NULL, `periodLabel` TEXT NOT NULL, `deletedCount` INTEGER NOT NULL, `totalAmountRupiah` INTEGER NOT NULL, `snapshotJson` TEXT NOT NULL, `wasUndone` INTEGER NOT NULL, `isDemoLog` INTEGER NOT NULL, `createdAtMillis` INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE `sync_metadata` (`entityKey` TEXT NOT NULL PRIMARY KEY, `entityType` TEXT NOT NULL, `entityId` TEXT NOT NULL, `ownerProfileId` TEXT NOT NULL, `syncStatus` TEXT NOT NULL, `updatedAtMillis` INTEGER NOT NULL, `lastSyncedAtMillis` INTEGER)")
+                db.execSQL("CREATE TABLE `local_account_profile` (`profileId` TEXT NOT NULL PRIMARY KEY, `displayName` TEXT NOT NULL, `username` TEXT, `photoUri` TEXT, `currencyCode` TEXT NOT NULL, `notificationsEnabled` INTEGER NOT NULL, `updatedAtMillis` INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE `wallets` (`id` TEXT NOT NULL PRIMARY KEY, `name` TEXT NOT NULL, `walletType` TEXT NOT NULL, `initialBalanceRupiah` INTEGER NOT NULL, `initialBalanceDateEpochDay` INTEGER NOT NULL, `ownerName` TEXT NOT NULL, `note` TEXT NOT NULL, `isArchived` INTEGER NOT NULL, `isBuiltIn` INTEGER NOT NULL, `updatedAtMillis` INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE `wallet_transfers` (`id` TEXT NOT NULL PRIMARY KEY, `fromWalletId` TEXT NOT NULL, `toWalletId` TEXT NOT NULL, `amountRupiah` INTEGER NOT NULL, `dateEpochDay` INTEGER NOT NULL, `note` TEXT NOT NULL, `createdAtMillis` INTEGER NOT NULL)")
+
+                db.execSQL(
+                    """
+                    INSERT INTO `wallets`
+                    VALUES ('acc_cash', 'Tunai', 'CASH', 350000, 20200, 'Ibu', 'Kas harian', 0, 1, 1000)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `transactions`
+                    VALUES ('tx_v5_1', 'EXPENSE', 45000, 'cat_groceries', 'acc_cash', 20201, 'Sayur pagi', 0, NULL, NULL, 1000, 'ALLOCATED')
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `wallet_transfers`
+                    VALUES ('trf_v5_1', 'acc_cash', 'acc_ewallet', 100000, 20202, 'Topup v5', 2000)
+                    """.trimIndent()
+                )
+            }
+
+            override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        helper.writableDatabase.close()
+
+        val roomDb = Room.databaseBuilder(context, TemanBudgetinDatabase::class.java, dbName)
+            .addMigrations(TemanBudgetinDatabase.MIGRATION_5_6)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            assertEquals(6, roomDb.openHelper.readableDatabase.version)
+            val repo = FinanceRepository(roomDb)
+
+            val wallets = repo.localWallets.first()
+            val cash = wallets.first { it.id == "acc_cash" }
+            assertEquals(350_000L, cash.initialBalanceRupiah)
+            assertNull(cash.lastActualBalanceRupiah)
+            assertNull(cash.lastReconciledEpochDay)
+
+            val txs = repo.localTransactions.first()
+            assertEquals(1, txs.size)
+            assertEquals(45_000L, txs.first().amountRupiah)
+            assertTrue(txs.first().isWalletAllocated)
+
+            val transfers = repo.localWalletTransfers.first()
+            assertEquals(1, transfers.size)
+            assertEquals(0L, transfers.first().feeRupiah)
+            assertNull(transfers.first().linkedGoalId)
+
+            // Verify new v6 DAOs read & write cleanly on migrated DB
+            repo.upsertZakatConfig(com.example.model.ZakatConfig(isEnabled = true, nisabAnnualRupiah = 85_685_972L, isNisabVerified = true))
+            val zakat = repo.localZakatConfig.first()
+            assertTrue(zakat.isEnabled)
+            assertEquals(85_685_972L, zakat.nisabAnnualRupiah)
+
+            repo.upsertGoalAllocation(
+                com.example.model.GoalAllocation(
+                    id = "ga_mig_1",
+                    goalId = "g1",
+                    walletId = "acc_cash",
+                    amountRupiah = 50_000L,
+                    dateEpochDay = 20203L,
+                    note = "Alokasi test"
+                )
+            )
+            assertEquals(1, repo.localGoalAllocations.first().size)
         } finally {
             roomDb.close()
             context.deleteDatabase(dbName)
