@@ -14,4 +14,7 @@
     <string name="cd_theme_toggle">Ubah tema terang atau gelap</string>
     <string name="cd_donut_chart">Grafik donat pengeluaran per kategori</string>
     <string name="cd_line_chart">Grafik garis pemasukan dan pengeluaran</string>
+    <string name="guide_title">Panduan Pengguna</string>
+    <string name="cd_guide_icon">Buka panduan pengguna</string>
+    <string name="notif_channel_name">Ringkasan Anggaran dan Pengingat</string>
 </resources>

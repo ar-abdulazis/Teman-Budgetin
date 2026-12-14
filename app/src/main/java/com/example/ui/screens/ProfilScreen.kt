@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.Manifest
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -72,6 +73,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,7 +91,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.calculation.DateUtils
+import com.example.calculation.RupiahFormatter
 import com.example.data.local.AppPreferences
 import com.example.data.remote.AccountActionResult
 import com.example.data.remote.EmailAndAccountAuthHelper
@@ -100,10 +106,14 @@ import com.example.model.AuthMethodType
 import com.example.model.BackupPayloadSummary
 import com.example.model.BackupRestoreMode
 import com.example.model.CurrencyOption
+import com.example.model.NotificationDigestFrequency
+import com.example.model.SpendingNotificationAlert
 import com.example.model.SyncConflictAction
 import com.example.model.SyncConflictItem
 import com.example.model.SyncStateStatus
 import com.example.model.ThemePreference
+import com.example.model.Transaction
+import com.example.notifications.SpendingNotificationManager
 import com.example.ui.components.AvatarStorageHelper
 import com.example.ui.components.CloudFeedbackBanner
 import com.example.ui.components.LocalMergePromptDialog
@@ -111,6 +121,7 @@ import com.example.ui.components.ProfileAvatarView
 import com.example.ui.components.ScreenLoadingIndicator
 import com.example.ui.components.SoftNeumorphicCard
 import com.example.ui.components.SoftNeumorphicInset
+import com.example.ui.components.SourceTransactionsBottomSheet
 import com.example.ui.components.SyncConflictResolutionDialog
 import com.example.ui.components.SyncStatusPill
 import com.example.ui.theme.LocalFinanceColors
@@ -149,11 +160,24 @@ fun ProfilScreen(
     onOpenSyncCenter: () -> Unit = {},
     onRetrySync: () -> Unit = {},
     onDismissCloudMessages: () -> Unit = {},
+    onUpdateExtendedNotifications: (
+        enabled: Boolean,
+        dueDebt: Boolean,
+        recurring: Boolean,
+        digest: NotificationDigestFrequency,
+        thresholdRupiah: Long,
+        budgetAlert: Boolean,
+        nonEssentialAlert: Boolean
+    ) -> Unit = { enabled, dueDebt, recurring, _, _, _, _ ->
+        onUpdateNotifications(enabled, dueDebt, recurring)
+    },
+    onOpenTransaction: (Transaction) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
 
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val finColors = LocalFinanceColors.current
     val appPreferences = remember(context) { AppPreferences(context.applicationContext) }
@@ -164,6 +188,48 @@ fun ProfilScreen(
     }
     val hasPasswordProvider = remember(firebaseUser) {
         EmailAndAccountAuthHelper.hasPasswordProvider(firebaseUser)
+    }
+
+    var osNotificationGranted by remember {
+        mutableStateOf(SpendingNotificationManager.hasNotificationPermission(context))
+    }
+    var thresholdInput by remember(profile.spendingAlertThresholdRupiah) {
+        mutableStateOf(
+            if (profile.spendingAlertThresholdRupiah > 0L) profile.spendingAlertThresholdRupiah.toString() else ""
+        )
+    }
+    var selectedAlertForSources by remember { mutableStateOf<SpendingNotificationAlert?>(null) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                osNotificationGranted = SpendingNotificationManager.hasNotificationPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        osNotificationGranted = SpendingNotificationManager.hasNotificationPermission(context)
+    }
+
+    val txMap = remember(uiState.transactions) { uiState.transactions.associateBy { it.id } }
+    selectedAlertForSources?.let { alert ->
+        SourceTransactionsBottomSheet(
+            insightTitle = alert.title,
+            periodLabel = alert.periodLabel,
+            sourceTransactions = alert.sourceTransactionIds.mapNotNull { txMap[it] },
+            categories = uiState.categories,
+            accounts = uiState.accounts,
+            onDismiss = { selectedAlertForSources = null },
+            onOpenTransaction = { tx ->
+                selectedAlertForSources = null
+                onOpenTransaction(tx)
+            }
+        )
     }
 
     var localBannerMessage by remember { mutableStateOf<String?>(null) }
@@ -1386,19 +1452,234 @@ fun ProfilScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(Icons.Outlined.Notifications, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                            Text("Pengaturan Notifikasi", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Outlined.Notifications, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                Text("Pengaturan Notifikasi & Pengingat", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            val (statusLabel, statusBg, statusFg) = when {
+                                !osNotificationGranted -> Triple("Notifikasi perangkat tidak aktif", finColors.warningContainer, finColors.warning)
+                                !profile.notificationsEnabled -> Triple("Nonaktif di Aplikasi", finColors.sunkenSurface, MaterialTheme.colorScheme.onSurfaceVariant)
+                                else -> Triple("Aktif di Perangkat", finColors.incomeContainer, finColors.income)
+                            }
+                            Text(
+                                text = statusLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = statusFg,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(statusBg)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    .testTag("profil_notification_status_badge")
+                            )
+                        }
+
+                        SoftNeumorphicInset(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 12.dp,
+                            contentPadding = PaddingValues(10.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = if (osNotificationGranted) {
+                                        "Ringkasan pengingat dikirim sesuai jadwal yang Anda pilih untuk batas anggaran (>=80%), perubahan pengeluaran nonpokok, dan jadwal cicilan—tanpa mengganggu setiap transaksi."
+                                    } else {
+                                        "Izin notifikasi Android belum aktif. Aktifkan izin notifikasi perangkat agar pengingat anggaran, pola nonpokok, dan jatuh tempo dapat dikirim."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (osNotificationGranted) MaterialTheme.colorScheme.onSurfaceVariant else finColors.warning
+                                )
+                                if (!osNotificationGranted) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (SpendingNotificationManager.isAndroid13OrAbove()) {
+                                            Button(
+                                                onClick = {
+                                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                },
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("btn_request_notification_permission")
+                                            ) {
+                                                Text("Aktifkan Izin Notifikasi")
+                                            }
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                runCatching {
+                                                    context.startActivity(
+                                                        SpendingNotificationManager.buildNotificationSettingsIntent(context)
+                                                    )
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("btn_open_notification_settings")
+                                        ) {
+                                            Text("Buka Pengaturan Android")
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         NotificationToggleRow(
                             title = "Aktifkan Pengingat Keuangan",
-                            subtitle = "Pengingat jatuh tempo dan jadwal rutin",
+                            subtitle = "Ringkasan batas anggaran, pola nonpokok, dan jadwal rutin",
                             checked = profile.notificationsEnabled,
                             onCheckedChange = {
-                                onUpdateNotifications(it, profile.dueDebtReminderEnabled, profile.recurringReminderEnabled)
+                                onUpdateExtendedNotifications(
+                                    it,
+                                    profile.dueDebtReminderEnabled,
+                                    profile.recurringReminderEnabled,
+                                    profile.notificationDigestFrequency,
+                                    profile.spendingAlertThresholdRupiah,
+                                    profile.budgetAlertEnabled,
+                                    profile.nonEssentialSurgeAlertEnabled
+                                )
+                            }
+                        )
+
+                        Text(
+                            text = "Frekuensi Ringkasan Notifikasi",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            NotificationDigestFrequency.entries.forEach { freq ->
+                                val selected = profile.notificationDigestFrequency == freq
+                                val label = when (freq) {
+                                    NotificationDigestFrequency.OFF -> "Mati"
+                                    NotificationDigestFrequency.DAILY -> "Harian"
+                                    NotificationDigestFrequency.WEEKLY -> "Mingguan"
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.primary else finColors.sunkenSurface,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clickable(enabled = profile.notificationsEnabled) {
+                                            onUpdateExtendedNotifications(
+                                                profile.notificationsEnabled,
+                                                profile.dueDebtReminderEnabled,
+                                                profile.recurringReminderEnabled,
+                                                freq,
+                                                profile.spendingAlertThresholdRupiah,
+                                                profile.budgetAlertEnabled,
+                                                profile.nonEssentialSurgeAlertEnabled
+                                            )
+                                        }
+                                        .testTag("profil_digest_${freq.name.lowercase()}")
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .imePadding(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = thresholdInput,
+                                onValueChange = { raw ->
+                                    thresholdInput = raw.filter { ch -> ch.isDigit() }.take(12)
+                                },
+                                label = { Text("Batas Pengeluaran Periode (Rp)") },
+                                placeholder = { Text("Opsional, misal 3000000") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("input_spending_threshold")
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    val parsed = thresholdInput.toLongOrNull() ?: 0L
+                                    onUpdateExtendedNotifications(
+                                        profile.notificationsEnabled,
+                                        profile.dueDebtReminderEnabled,
+                                        profile.recurringReminderEnabled,
+                                        profile.notificationDigestFrequency,
+                                        parsed,
+                                        profile.budgetAlertEnabled,
+                                        profile.nonEssentialSurgeAlertEnabled
+                                    )
+                                    localBannerMessage = if (parsed > 0L) {
+                                        "Batas pengingat pengeluaran disimpan: ${RupiahFormatter.format(parsed)}."
+                                    } else {
+                                        "Batas pengingat pengeluaran dinonaktifkan."
+                                    }
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_save_spending_threshold")
+                            ) {
+                                Text("Simpan")
+                            }
+                        }
+
+                        NotificationToggleRow(
+                            title = "Peringatan Anggaran (>=80% & >=100%)",
+                            subtitle = "Beri tahu saat anggaran kategori mendekati atau melewati batas",
+                            checked = profile.budgetAlertEnabled,
+                            enabled = profile.notificationsEnabled,
+                            onCheckedChange = {
+                                onUpdateExtendedNotifications(
+                                    profile.notificationsEnabled,
+                                    profile.dueDebtReminderEnabled,
+                                    profile.recurringReminderEnabled,
+                                    profile.notificationDigestFrequency,
+                                    profile.spendingAlertThresholdRupiah,
+                                    it,
+                                    profile.nonEssentialSurgeAlertEnabled
+                                )
+                            }
+                        )
+                        NotificationToggleRow(
+                            title = "Ringkasan Pola Nonpokok",
+                            subtitle = "Pemberitahuan netral saat kategori nonpokok meningkat dari periode lalu",
+                            checked = profile.nonEssentialSurgeAlertEnabled,
+                            enabled = profile.notificationsEnabled,
+                            onCheckedChange = {
+                                onUpdateExtendedNotifications(
+                                    profile.notificationsEnabled,
+                                    profile.dueDebtReminderEnabled,
+                                    profile.recurringReminderEnabled,
+                                    profile.notificationDigestFrequency,
+                                    profile.spendingAlertThresholdRupiah,
+                                    profile.budgetAlertEnabled,
+                                    it
+                                )
                             }
                         )
                         NotificationToggleRow(
@@ -1407,7 +1688,15 @@ fun ProfilScreen(
                             checked = profile.dueDebtReminderEnabled,
                             enabled = profile.notificationsEnabled,
                             onCheckedChange = {
-                                onUpdateNotifications(profile.notificationsEnabled, it, profile.recurringReminderEnabled)
+                                onUpdateExtendedNotifications(
+                                    profile.notificationsEnabled,
+                                    it,
+                                    profile.recurringReminderEnabled,
+                                    profile.notificationDigestFrequency,
+                                    profile.spendingAlertThresholdRupiah,
+                                    profile.budgetAlertEnabled,
+                                    profile.nonEssentialSurgeAlertEnabled
+                                )
                             }
                         )
                         NotificationToggleRow(
@@ -1416,9 +1705,54 @@ fun ProfilScreen(
                             checked = profile.recurringReminderEnabled,
                             enabled = profile.notificationsEnabled,
                             onCheckedChange = {
-                                onUpdateNotifications(profile.notificationsEnabled, profile.dueDebtReminderEnabled, it)
+                                onUpdateExtendedNotifications(
+                                    profile.notificationsEnabled,
+                                    profile.dueDebtReminderEnabled,
+                                    it,
+                                    profile.notificationDigestFrequency,
+                                    profile.spendingAlertThresholdRupiah,
+                                    profile.budgetAlertEnabled,
+                                    profile.nonEssentialSurgeAlertEnabled
+                                )
                             }
                         )
+
+                        if (uiState.spendingAlerts.isNotEmpty()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                            Text(
+                                text = "Ringkasan Pengingat Aktif (${uiState.spendingAlerts.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            uiState.spendingAlerts.take(3).forEach { alert ->
+                                SoftNeumorphicInset(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    cornerRadius = 12.dp,
+                                    contentPadding = PaddingValues(10.dp)
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = "${alert.topicLabel}: ${alert.title}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = alert.message,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (alert.sourceTransactionIds.isNotEmpty()) {
+                                            TextButton(
+                                                onClick = { selectedAlertForSources = alert },
+                                                modifier = Modifier.heightIn(min = 48.dp)
+                                            ) {
+                                                Text("Lihat Transaksi Sumber (${alert.sourceTransactionIds.size})")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

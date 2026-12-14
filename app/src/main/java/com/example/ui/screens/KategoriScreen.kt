@@ -32,8 +32,10 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -62,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.Category
+import com.example.model.CategoryClassification
 import com.example.model.CategoryIncomeRole
 import com.example.model.TransactionType
 import com.example.ui.components.CategoryIconBadge
@@ -119,9 +122,11 @@ fun KategoriScreen(
         type: TransactionType,
         colorHex: Long,
         iconKey: String,
-        incomeRole: CategoryIncomeRole
+        incomeRole: CategoryIncomeRole,
+        classification: CategoryClassification
     ) -> Boolean,
     onToggleArchive: (String) -> Unit,
+    onDeleteCategory: (String) -> Boolean = { false },
     onDismissCloudMessages: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -137,7 +142,10 @@ fun KategoriScreen(
     var colorInput by remember { mutableLongStateOf(categoryColorOptions.first()) }
     var iconInput by remember { mutableStateOf(categoryIconOptions.first()) }
     var incomeRoleInput by remember { mutableStateOf(CategoryIncomeRole.REGULAR_INCOME) }
+    var classificationInput by remember { mutableStateOf(CategoryClassification.UNSPECIFIED) }
     var formError by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteCategory by remember { mutableStateOf<Category?>(null) }
+    var protectedInfoCategory by remember { mutableStateOf<Category?>(null) }
 
     fun openAddDialog() {
         editingCategory = null
@@ -146,6 +154,7 @@ fun KategoriScreen(
         colorInput = categoryColorOptions.first()
         iconInput = if (selectedTab == TransactionType.INCOME) "payments" else "shopping_cart"
         incomeRoleInput = CategoryIncomeRole.REGULAR_INCOME
+        classificationInput = CategoryClassification.UNSPECIFIED
         formError = null
         showDialog = true
     }
@@ -157,6 +166,7 @@ fun KategoriScreen(
         colorInput = cat.colorHex
         iconInput = cat.iconKey
         incomeRoleInput = cat.incomeRole
+        classificationInput = cat.classification
         formError = null
         showDialog = true
     }
@@ -263,6 +273,62 @@ fun KategoriScreen(
                         }
                     }
 
+                    if (typeInput == TransactionType.EXPENSE) {
+                        val isProtected = editingCategory?.isDeletionProtected == true
+                        Text("Kelompok Pengeluaran:", style = MaterialTheme.typography.labelSmall)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CategoryClassification.entries.forEach { cls ->
+                                val selected = classificationInput == cls
+                                val canPick = !isProtected || cls == CategoryClassification.ESSENTIAL
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (selected) MaterialTheme.colorScheme.primaryContainer else finColors.sunkenSurface)
+                                        .border(
+                                            1.dp,
+                                            if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                            RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable(enabled = canPick) { classificationInput = cls }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                        .testTag("cat_classification_${cls.name.lowercase()}"),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = cls.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                        val desc = when (cls) {
+                                            CategoryClassification.ESSENTIAL -> "Wajib/rutin (makan pokok, sewa, tagihan, sekolah)"
+                                            CategoryClassification.NON_ESSENTIAL -> "Tambahan/keinginan (jajan, hiburan, belanja nonwajib)"
+                                            CategoryClassification.UNSPECIFIED -> "Belum ditandai (tidak mengubah kategori lama secara otomatis)"
+                                        }
+                                        Text(
+                                            text = desc,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (selected) {
+                                        Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+                        if (isProtected) {
+                            Text(
+                                text = "Kategori kebutuhan pokok bawaan dilindungi dan tetap ditandai sebagai Kebutuhan Pokok.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = finColors.income
+                            )
+                        }
+                    }
+
                     Text("Warna Kategori:", style = MaterialTheme.typography.labelSmall)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -339,7 +405,8 @@ fun KategoriScreen(
                                 typeInput,
                                 colorInput,
                                 iconInput,
-                                incomeRoleInput
+                                incomeRoleInput,
+                                classificationInput
                             )
                             showDialog = false
                         }
@@ -351,6 +418,43 @@ fun KategoriScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showDialog = false }) { Text("Batal") }
+            }
+        )
+    }
+
+    pendingDeleteCategory?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteCategory = null },
+            title = { Text("Hapus Kategori?") },
+            text = {
+                Text("Kategori \"${target.name}\" akan dihapus dari daftar. Transaksi lama yang pernah memakai kategori ini TIDAK akan dihapus dan tetap muncul sebagai Belum dikategorikan.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteCategory(target.id)
+                        pendingDeleteCategory = null
+                    },
+                    modifier = Modifier.testTag("confirm_delete_category")
+                ) {
+                    Text("Hapus", color = finColors.expense, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteCategory = null }) { Text("Batal") }
+            }
+        )
+    }
+
+    protectedInfoCategory?.let { cat ->
+        AlertDialog(
+            onDismissRequest = { protectedInfoCategory = null },
+            title = { Text("Kategori Kebutuhan Pokok Dilindungi") },
+            text = {
+                Text("\"${cat.name}\" adalah kategori kebutuhan pokok bawaan sehingga tidak dapat dihapus. Anda tetap dapat mengedit nama/ikonnya atau mengarsipkannya bila tidak dipakai sementara.")
+            },
+            confirmButton = {
+                TextButton(onClick = { protectedInfoCategory = null }) { Text("Mengerti") }
             }
         )
     }
@@ -560,9 +664,9 @@ fun KategoriScreen(
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
-                                    Row(
+                                    FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text(
                                             text = if (cat.isBuiltIn) "Bawaan" else "Kustom",
@@ -573,6 +677,34 @@ fun KategoriScreen(
                                                 .background(finColors.sunkenSurface)
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
+                                        if (cat.type == TransactionType.EXPENSE) {
+                                            val (clsBg, clsFg) = when (cat.classification) {
+                                                CategoryClassification.ESSENTIAL -> finColors.incomeContainer to finColors.income
+                                                CategoryClassification.NON_ESSENTIAL -> finColors.infoContainer to finColors.info
+                                                CategoryClassification.UNSPECIFIED -> finColors.warningContainer to finColors.warning
+                                            }
+                                            Text(
+                                                text = cat.classification.label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = clsFg,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(clsBg)
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                        if (cat.isDeletionProtected) {
+                                            Text(
+                                                text = "Dilindungi",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
                                         if (cat.type == TransactionType.INCOME && cat.incomeRole == CategoryIncomeRole.LOAN_RECEIPT) {
                                             Text(
                                                 text = "Non-Pendapatan • Pinjaman",
@@ -608,6 +740,35 @@ fun KategoriScreen(
                                         tint = if (cat.isArchived) finColors.income else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp)
                                     )
+                                }
+                                if (cat.isDeletionProtected) {
+                                    IconButton(
+                                        onClick = { protectedInfoCategory = cat },
+                                        modifier = Modifier
+                                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("btn_locked_cat_${cat.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Lock,
+                                            contentDescription = "Kategori pokok dilindungi",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                } else {
+                                    IconButton(
+                                        onClick = { pendingDeleteCategory = cat },
+                                        modifier = Modifier
+                                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("btn_delete_cat_${cat.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = "Hapus kategori",
+                                            tint = finColors.expense,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

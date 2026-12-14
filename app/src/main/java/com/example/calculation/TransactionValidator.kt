@@ -1,10 +1,16 @@
 package com.example.calculation
 
+import com.example.model.Category
+import com.example.model.TransactionType
+
 data class TransactionValidationResult(
     val amountError: String? = null,
-    val dateError: String? = null
+    val dateError: String? = null,
+    val categoryError: String? = null,
+    val walletError: String? = null
 ) {
-    val isValid: Boolean get() = amountError == null && dateError == null
+    val isValid: Boolean
+        get() = amountError == null && dateError == null && categoryError == null && walletError == null
 }
 
 object TransactionValidator {
@@ -39,6 +45,33 @@ object TransactionValidator {
         return null
     }
 
+    fun validateCategory(
+        selectedCategory: Category?,
+        expectedType: TransactionType
+    ): String? {
+        if (selectedCategory == null) {
+            return "Pilih kategori ${expectedType.label.lowercase()} terlebih dahulu."
+        }
+        if (selectedCategory.type != expectedType) {
+            return "Kategori tidak sesuai dengan jenis transaksi ${expectedType.label.lowercase()}."
+        }
+        return null
+    }
+
+    fun validateWallet(
+        accountId: String,
+        validAccountIds: Set<String>
+    ): String? {
+        val clean = accountId.trim()
+        if (clean.isEmpty() || clean == "unallocated") {
+            return "Pilih dompet tujuan terlebih dahulu."
+        }
+        if (validAccountIds.isNotEmpty() && clean !in validAccountIds) {
+            return "Dompet yang dipilih tidak ditemukan atau sudah tidak tersedia."
+        }
+        return null
+    }
+
     fun validate(
         rawDigits: String,
         dateEpochDay: Long,
@@ -49,4 +82,22 @@ object TransactionValidator {
             dateError = validateDate(dateEpochDay, todayEpochDay)
         )
     }
+
+    fun validateComplete(
+        rawDigits: String,
+        dateEpochDay: Long,
+        selectedCategory: Category?,
+        expectedType: TransactionType,
+        accountId: String,
+        validAccountIds: Set<String>,
+        todayEpochDay: Long = DateUtils.todayEpochDay()
+    ): TransactionValidationResult {
+        return TransactionValidationResult(
+            amountError = validateAmount(rawDigits),
+            dateError = validateDate(dateEpochDay, todayEpochDay),
+            categoryError = validateCategory(selectedCategory, expectedType),
+            walletError = validateWallet(accountId, validAccountIds)
+        )
+    }
 }
+

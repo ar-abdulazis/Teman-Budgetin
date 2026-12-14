@@ -38,6 +38,9 @@ interface TransactionDao {
 
     @Query("UPDATE transactions SET accountId = :walletId, walletAllocationStatus = :status WHERE id IN (:txIds)")
     suspend fun assignTransactionsToWallet(txIds: List<String>, walletId: String, status: String)
+
+    @Query("UPDATE transactions SET categoryId = :categoryId WHERE id = :txId")
+    suspend fun updateTransactionCategory(txId: String, categoryId: String)
 }
 
 @Dao
@@ -129,11 +132,17 @@ interface CategoryDao {
     @Query("SELECT * FROM categories ORDER BY isBuiltIn DESC, name ASC")
     fun observeAllCategories(): Flow<List<CategoryEntity>>
 
+    @Query("SELECT * FROM categories WHERE id = :id LIMIT 1")
+    suspend fun getCategoryByIdOnce(id: String): CategoryEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCategory(entity: CategoryEntity)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMissingCategories(entities: List<CategoryEntity>)
+
+    @Query("DELETE FROM categories WHERE id = :id")
+    suspend fun deleteCategoryById(id: String)
 }
 
 @Dao

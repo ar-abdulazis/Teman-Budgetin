@@ -6,6 +6,7 @@ import com.example.model.AssetItem
 import com.example.model.BackupPayloadSummary
 import com.example.model.BudgetItem
 import com.example.model.Category
+import com.example.model.CategoryClassification
 import com.example.model.CategoryIncomeRole
 import com.example.model.CurrencyOption
 import com.example.model.DebtItem
@@ -103,6 +104,7 @@ object BackupManager {
                     put("isArchived", c.isArchived)
                     put("isBuiltIn", c.isBuiltIn)
                     put("incomeRole", c.incomeRole.name)
+                    put("classification", c.classification.name)
                 }
             )
         }
@@ -484,7 +486,10 @@ object BackupManager {
                             isBuiltIn = o.optBoolean("isBuiltIn", false),
                             incomeRole = runCatching {
                                 CategoryIncomeRole.valueOf(o.optString("incomeRole"))
-                            }.getOrDefault(CategoryIncomeRole.REGULAR_INCOME)
+                            }.getOrDefault(CategoryIncomeRole.REGULAR_INCOME),
+                            classification = runCatching {
+                                CategoryClassification.valueOf(o.optString("classification"))
+                            }.getOrDefault(CategoryClassification.UNSPECIFIED)
                         )
                     )
                 }

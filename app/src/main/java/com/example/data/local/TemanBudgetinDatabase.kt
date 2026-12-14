@@ -33,7 +33,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         InvestmentTransactionEntity::class,
         InvestmentValuationEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class TemanBudgetinDatabase : RoomDatabase() {
@@ -331,6 +331,32 @@ abstract class TemanBudgetinDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `categories` ADD COLUMN `classification` TEXT NOT NULL DEFAULT 'UNSPECIFIED'"
+                )
+                db.execSQL(
+                    """
+                    UPDATE `categories`
+                    SET `classification` = 'ESSENTIAL'
+                    WHERE `isBuiltIn` = 1
+                      AND `classification` = 'UNSPECIFIED'
+                      AND `id` IN ('cat_groceries', 'cat_rice_staples', 'cat_protein_food', 'cat_bills', 'cat_water_pdam', 'cat_transport', 'cat_education', 'cat_health')
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    UPDATE `categories`
+                    SET `classification` = 'NON_ESSENTIAL'
+                    WHERE `isBuiltIn` = 1
+                      AND `classification` = 'UNSPECIFIED'
+                      AND `id` IN ('cat_dining', 'cat_snacks_fun')
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): TemanBudgetinDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -338,7 +364,13 @@ abstract class TemanBudgetinDatabase : RoomDatabase() {
                     TemanBudgetinDatabase::class.java,
                     "teman_budgetin_local.db"
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7
+                    )
                     .build()
                     .also { INSTANCE = it }
             }

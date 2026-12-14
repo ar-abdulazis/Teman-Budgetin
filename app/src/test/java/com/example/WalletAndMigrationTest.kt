@@ -255,19 +255,20 @@ class WalletAndMigrationTest {
         }
         helper.writableDatabase.close()
 
-        // 2. Open with Room v6 & MIGRATION_4_5 + MIGRATION_5_6
+        // 2. Open with Room v7 & MIGRATION_2_3..MIGRATION_6_7
         val roomDb = Room.databaseBuilder(context, TemanBudgetinDatabase::class.java, dbName)
             .addMigrations(
                 TemanBudgetinDatabase.MIGRATION_2_3,
                 TemanBudgetinDatabase.MIGRATION_3_4,
                 TemanBudgetinDatabase.MIGRATION_4_5,
-                TemanBudgetinDatabase.MIGRATION_5_6
+                TemanBudgetinDatabase.MIGRATION_5_6,
+                TemanBudgetinDatabase.MIGRATION_6_7
             )
             .allowMainThreadQueries()
             .build()
 
         try {
-            assertEquals(6, roomDb.openHelper.readableDatabase.version)
+            assertEquals(7, roomDb.openHelper.readableDatabase.version)
 
             val txEntities = roomDb.transactionDao().observeAllTransactions().first()
             assertEquals(2, txEntities.size)
@@ -386,12 +387,15 @@ class WalletAndMigrationTest {
         helper.writableDatabase.close()
 
         val roomDb = Room.databaseBuilder(context, TemanBudgetinDatabase::class.java, dbName)
-            .addMigrations(TemanBudgetinDatabase.MIGRATION_5_6)
+            .addMigrations(
+                TemanBudgetinDatabase.MIGRATION_5_6,
+                TemanBudgetinDatabase.MIGRATION_6_7
+            )
             .allowMainThreadQueries()
             .build()
 
         try {
-            assertEquals(6, roomDb.openHelper.readableDatabase.version)
+            assertEquals(7, roomDb.openHelper.readableDatabase.version)
             val repo = FinanceRepository(roomDb)
 
             val wallets = repo.localWallets.first()

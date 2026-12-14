@@ -22,6 +22,7 @@ import com.example.data.local.SyncEntityType
 import com.example.data.local.SyncMetadataEntity
 import com.example.data.local.SyncRecordStatus
 import com.example.data.local.TransactionMetadataEntity
+import com.example.data.remote.CloudFinanceGateway
 import com.example.data.remote.EmailAndAccountAuthHelper
 import com.example.data.remote.FirestoreFinanceRepository
 import com.example.data.remote.extractFriendlyFirestoreError
@@ -35,8 +36,10 @@ import com.example.model.BackupPayloadSummary
 import com.example.model.BackupRestoreMode
 import com.example.model.BudgetItem
 import com.example.model.Category
+import com.example.model.CategoryClassification
 import com.example.model.CategoryIncomeRole
 import com.example.model.CurrencyOption
+import com.example.model.DashboardFilterCriteria
 import com.example.model.DashboardSummary
 import com.example.model.DateRange
 import com.example.model.DebtItem
@@ -45,6 +48,7 @@ import com.example.model.DebtPayment
 import com.example.model.DebtPriority
 import com.example.model.DebtRecommendationReport
 import com.example.model.DebtSummaryItem
+import com.example.model.EssentialFilter
 import com.example.model.FamilyGroup
 import com.example.model.FamilyInvitation
 import com.example.model.FinancialReport
@@ -59,6 +63,7 @@ import com.example.model.InvestmentTransaction
 import com.example.model.InvestmentTransactionKind
 import com.example.model.InvestmentValuation
 import com.example.model.LocalDataMergeSummary
+import com.example.model.NotificationDigestFrequency
 import com.example.model.RecurrenceFrequency
 import com.example.model.RecurringDueProposal
 import com.example.model.ResetLogItem
@@ -67,6 +72,7 @@ import com.example.model.RuleAnalysisReport
 import com.example.model.SharedFamilyRecord
 import com.example.model.ShoppingItem
 import com.example.model.ShoppingPeriod
+import com.example.model.SpendingNotificationAlert
 import com.example.model.SyncConflictAction
 import com.example.model.SyncConflictItem
 import com.example.model.SyncEntityStatusItem
@@ -77,6 +83,7 @@ import com.example.model.Transaction
 import com.example.model.TransactionNature
 import com.example.model.TransactionResetScope
 import com.example.model.TransactionType
+import com.example.notifications.SpendingNotificationManager
 import com.example.model.UnallocatedSummary
 import com.example.model.UserProfileState
 import com.example.model.Wallet
@@ -143,6 +150,16 @@ data class MainUiState(
     val selectedShoppingPeriod: ShoppingPeriod = ShoppingPeriod.DAILY,
     val transactionSearchQuery: String = "",
     val transactionTypeFilter: TransactionType? = null,
+    val transactionWalletIdFilter: String? = null,
+    val transactionCategoryIdFilter: String? = null,
+    val transactionEssentialFilter: EssentialFilter = EssentialFilter.ALL,
+    val dashboardWalletIdFilter: String? = null,
+    val dashboardCategoryIdsFilter: Set<String> = emptySet(),
+    val dashboardTypeFilter: TransactionType? = null,
+    val dashboardEssentialFilter: EssentialFilter = EssentialFilter.ALL,
+    val onboardingDismissed: Boolean = false,
+    val spendingAlerts: List<SpendingNotificationAlert> = emptyList(),
+    val topPriorityAlert: SpendingNotificationAlert? = null,
     val dueRecurringProposals: List<RecurringDueProposal> = emptyList(),
     val families: List<FamilyGroup> = emptyList(),
     val selectedFamilyId: String? = null,
@@ -195,6 +212,7 @@ data class MainUiState(
     val syncConflicts: List<SyncConflictItem> = emptyList(),
     val syncStatusItems: List<SyncEntityStatusItem> = emptyList(),
     val wallets: List<Wallet> = SampleFinanceData.defaultBuiltInWallets(),
+    val defaultWalletId: String? = null,
     val walletTransfers: List<WalletTransfer> = emptyList(),
     val walletBalances: List<WalletBalanceItem> = FinanceCalculator.calculateWalletBalances(
         wallets = SampleFinanceData.defaultBuiltInWallets(),
@@ -227,6 +245,11 @@ private data class UiControlState(
     val notificationsEnabled: Boolean = true,
     val dueDebtReminderEnabled: Boolean = true,
     val recurringReminderEnabled: Boolean = true,
+    val notificationDigestFrequency: NotificationDigestFrequency = NotificationDigestFrequency.DAILY,
+    val spendingAlertThresholdRupiah: Long = 0L,
+    val budgetAlertEnabled: Boolean = true,
+    val nonEssentialSurgeAlertEnabled: Boolean = true,
+    val onboardingDismissed: Boolean = false,
     val localDisplayNameOverride: String? = null,
     val localAvatarPhotoUri: String? = null,
     val isDeviceOnline: Boolean = true,
@@ -242,8 +265,15 @@ private data class UiControlState(
         endEpochDay = DateUtils.todayEpochDay()
     ),
     val referenceDay: Long = DateUtils.todayEpochDay(),
+    val dashboardWalletIdFilter: String? = null,
+    val dashboardCategoryIdsFilter: Set<String> = emptySet(),
+    val dashboardTypeFilter: TransactionType? = null,
+    val dashboardEssentialFilter: EssentialFilter = EssentialFilter.ALL,
     val transactionSearchQuery: String = "",
     val transactionTypeFilter: TransactionType? = null,
+    val transactionWalletIdFilter: String? = null,
+    val transactionCategoryIdFilter: String? = null,
+    val transactionEssentialFilter: EssentialFilter = EssentialFilter.ALL,
     val selectedShoppingPeriod: ShoppingPeriod = ShoppingPeriod.DAILY,
     val cloudErrorMessage: String? = null,
     val cloudStatusMessage: String? = null,
@@ -252,7 +282,8 @@ private data class UiControlState(
     val isGoogleSheetsBusy: Boolean = false,
     val lastExportedSheet: GoogleSheetExportResult? = null,
     val reportMessage: String? = null,
-    val reportErrorMessage: String? = null
+    val reportErrorMessage: String? = null,
+    val defaultWalletId: String? = null
 )
 
 private data class FinanceDataBundle(
@@ -318,7 +349,7 @@ private const val SYNC_STATUS_PENDING_DELETE = SyncRecordStatus.PENDING_DELETE
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(
-    private val firestoreRepository: FirestoreFinanceRepository,
+    private val firestoreRepository: CloudFinanceGateway,
     private val appPreferences: AppPreferences,
     private val currentUserId: String,
     private val currentUserDisplayName: String,
@@ -340,16 +371,38 @@ class MainViewModel(
             notificationsEnabled = appPreferences.areNotificationsEnabled(),
             dueDebtReminderEnabled = appPreferences.isDueDebtReminderEnabled(),
             recurringReminderEnabled = appPreferences.isRecurringReminderEnabled(),
+            notificationDigestFrequency = appPreferences.getNotificationDigestFrequency(),
+            spendingAlertThresholdRupiah = appPreferences.getSpendingAlertThresholdRupiah(),
+            budgetAlertEnabled = appPreferences.isBudgetAlertEnabled(),
+            nonEssentialSurgeAlertEnabled = appPreferences.isNonEssentialSurgeAlertEnabled(),
+            onboardingDismissed = appPreferences.isOnboardingDismissed(),
             localDisplayNameOverride = if (isOfflineMode) appPreferences.getLocalDisplayName() else null,
             localAvatarPhotoUri = appPreferences.getAvatarPhotoUri(),
             isDeviceOnline = initialOnlineState && !isOfflineMode,
-            hasCompletedInitialCloudCheck = isOfflineMode
+            hasCompletedInitialCloudCheck = isOfflineMode,
+            defaultWalletId = appPreferences.getDefaultWalletId()
         )
     )
 
     private val selectedFamilyIdFlow = MutableStateFlow<String?>(null)
     private val demoBundle = MutableStateFlow(createInitialDemoBundle(DateUtils.todayEpochDay()))
+    private val recentlySyncedTxOverrides = MutableStateFlow<Map<String, Transaction>>(emptyMap())
+    private val inFlightTransactionSaveIds = mutableSetOf<String>()
+    private val transactionSaveLock = Any()
     private var sheetsAccessToken: String? = null
+
+    private fun isCloudTransactionUpToDate(cloudTx: Transaction, overrideTx: Transaction): Boolean {
+        return cloudTx.id == overrideTx.id &&
+            cloudTx.type == overrideTx.type &&
+            cloudTx.amountRupiah == overrideTx.amountRupiah &&
+            cloudTx.categoryId == overrideTx.categoryId &&
+            cloudTx.accountId == overrideTx.accountId &&
+            cloudTx.dateEpochDay == overrideTx.dateEpochDay &&
+            cloudTx.note == overrideTx.note &&
+            cloudTx.isRecurring == overrideTx.isRecurring &&
+            cloudTx.recurrenceFrequency == overrideTx.recurrenceFrequency &&
+            cloudTx.nextDueEpochDay == overrideTx.nextDueEpochDay
+    }
 
     private fun <T> Flow<T>.toSafeCloudFlow(fallback: T, errorMessage: String): Flow<T> =
         this.catch { error ->
@@ -402,11 +455,25 @@ class MainViewModel(
                 goalContributions = contribs,
                 shoppingItems = shopping
             )
-        }.onEach {
+        }.onEach { cloudData ->
             if (!controlState.value.hasCompletedInitialCloudCheck) {
                 controlState.update { it.copy(hasCompletedInitialCloudCheck = true) }
             }
+            if (recentlySyncedTxOverrides.value.isNotEmpty()) {
+                recentlySyncedTxOverrides.update { current ->
+                    current.filterNot { (_, ovTx) ->
+                        cloudData.transactions.any { isCloudTransactionUpToDate(it, ovTx) }
+                    }
+                }
+            }
         }
+    }
+
+    private val cloudWithOverridesFlow: Flow<Pair<FinanceDataBundle, Map<String, Transaction>>> = combine(
+        cloudPrivateBundleFlow,
+        recentlySyncedTxOverrides
+    ) { cloudData, overrides ->
+        cloudData to overrides
     }
 
     private val localEnrichmentFlow: Flow<LocalEnrichmentBundle> = if (localRepository == null) {
@@ -543,11 +610,11 @@ class MainViewModel(
 
     val uiState: StateFlow<MainUiState> = combine(
         controlState,
-        cloudPrivateBundleFlow,
+        cloudWithOverridesFlow,
         localFullBundleFlow,
         demoBundle,
         familyAndProfileBundleFlow
-    ) { ctrl, cloudData, localFull, demoData, familyBundle ->
+    ) { ctrl, (cloudData, txOverrides), localFull, demoData, familyBundle ->
         val localEnrich = localFull.enrich
         val syncMap = localFull.syncMetaList.associateBy { it.entityKey }
 
@@ -633,11 +700,13 @@ class MainViewModel(
                             it.syncStatus == SYNC_STATUS_PENDING_DELETE
                     }.map { it.entityId }.toSet()
 
+                val syncedOverrides = txOverrides.filterKeys { it !in pendingDeleteTxIds }
                 val baseTxs = cloudData.transactions
                     .filterNot { it.id in pendingDeleteTxIds }
-                    .map { pendingTxMap[it.id] ?: it }
-                val extraPendingTxs = pendingTxMap.values.filter { p -> baseTxs.none { it.id == p.id } }
-                val mergedTxs = (extraPendingTxs + baseTxs)
+                    .map { cloudTx -> pendingTxMap[cloudTx.id] ?: syncedOverrides[cloudTx.id] ?: cloudTx }
+                val extraLocalTxs = (syncedOverrides + pendingTxMap).values
+                    .filter { p -> baseTxs.none { it.id == p.id } }
+                val mergedTxs = (extraLocalTxs + baseTxs)
                     .sortedByDescending { it.dateEpochDay }
                     .map { tx ->
                         val meta = localEnrich.txMeta[tx.id]
@@ -768,6 +837,14 @@ class MainViewModel(
         val categories = activeData.categories
         val categoryLookup = categories + SampleFinanceData.systemTransferCategories
 
+        val dashboardCriteria = DashboardFilterCriteria(
+            timeFilter = ctrl.selectedFilter,
+            customRange = ctrl.customRange,
+            walletId = ctrl.dashboardWalletIdFilter,
+            categoryIds = ctrl.dashboardCategoryIdsFilter,
+            transactionType = ctrl.dashboardTypeFilter,
+            essentialFilter = ctrl.dashboardEssentialFilter
+        )
         val rawSummary = FinanceCalculator.calculateDashboardSummary(
             transactions = activeData.transactions,
             categories = categoryLookup,
@@ -783,7 +860,8 @@ class MainViewModel(
             goalAllocations = activeData.goalAllocations,
             goalUsages = activeData.goalUsages,
             transfers = activeData.walletTransfers,
-            wallets = activeWallets
+            wallets = activeWallets,
+            filterCriteria = dashboardCriteria
         )
         val enrichedTrendPoints = FinanceCalculator.enrichTrendPointsWithBalance(
             basePoints = rawSummary.trendPoints,
@@ -793,7 +871,8 @@ class MainViewModel(
             filter = ctrl.selectedFilter,
             customRange = ctrl.customRange,
             referenceDay = ctrl.referenceDay,
-            investmentTransactions = activeData.investmentTransactions
+            investmentTransactions = activeData.investmentTransactions,
+            walletIdFilter = ctrl.dashboardWalletIdFilter
         )
         val summary = rawSummary.copy(trendPoints = enrichedTrendPoints)
         val walletBalances = FinanceCalculator.calculateWalletBalances(
@@ -937,6 +1016,10 @@ class MainViewModel(
             notificationsEnabled = ctrl.notificationsEnabled,
             dueDebtReminderEnabled = ctrl.dueDebtReminderEnabled,
             recurringReminderEnabled = ctrl.recurringReminderEnabled,
+            notificationDigestFrequency = ctrl.notificationDigestFrequency,
+            spendingAlertThresholdRupiah = ctrl.spendingAlertThresholdRupiah,
+            budgetAlertEnabled = ctrl.budgetAlertEnabled,
+            nonEssentialSurgeAlertEnabled = ctrl.nonEssentialSurgeAlertEnabled,
             syncStatus = resolvedSyncStatus,
             syncedCount = syncedCount,
             pendingSyncCount = pendingSyncCount,
@@ -945,6 +1028,39 @@ class MainViewModel(
             conflictCount = conflictCount,
             lastSyncedAtMillis = lastSyncMillis,
             lastSafetyBackupLabel = ctrl.lastSafetyBackupLabel
+        )
+        val alertsSummary = if (dashboardCriteria.hasExtraFilters) {
+            FinanceCalculator.calculateDashboardSummary(
+                transactions = activeData.transactions,
+                categories = categoryLookup,
+                budgets = activeData.budgets,
+                goals = activeData.goals,
+                goalContributions = activeData.goalContributions,
+                debts = activeData.debts,
+                debtPayments = activeData.debtPayments,
+                shoppingItems = activeData.shoppingItems,
+                filter = ctrl.selectedFilter,
+                customRange = ctrl.customRange,
+                referenceDay = ctrl.referenceDay,
+                goalAllocations = activeData.goalAllocations,
+                goalUsages = activeData.goalUsages,
+                transfers = activeData.walletTransfers,
+                wallets = activeWallets
+            )
+        } else {
+            summary
+        }
+        val spendingAlerts = SpendingNotificationManager.evaluateSpendingAlerts(
+            summary = alertsSummary,
+            allTransactions = activeData.transactions,
+            categories = categoryLookup,
+            debts = alertsSummary.debtSummaries,
+            dueRecurring = dueRecurring,
+            profile = resolvedProfile,
+            filter = ctrl.selectedFilter,
+            customRange = ctrl.customRange,
+            referenceDay = ctrl.referenceDay,
+            ruleReport = analysisReport
         )
 
         MainUiState(
@@ -974,6 +1090,16 @@ class MainViewModel(
             selectedShoppingPeriod = ctrl.selectedShoppingPeriod,
             transactionSearchQuery = ctrl.transactionSearchQuery,
             transactionTypeFilter = ctrl.transactionTypeFilter,
+            transactionWalletIdFilter = ctrl.transactionWalletIdFilter,
+            transactionCategoryIdFilter = ctrl.transactionCategoryIdFilter,
+            transactionEssentialFilter = ctrl.transactionEssentialFilter,
+            dashboardWalletIdFilter = ctrl.dashboardWalletIdFilter,
+            dashboardCategoryIdsFilter = ctrl.dashboardCategoryIdsFilter,
+            dashboardTypeFilter = ctrl.dashboardTypeFilter,
+            dashboardEssentialFilter = ctrl.dashboardEssentialFilter,
+            onboardingDismissed = ctrl.onboardingDismissed,
+            spendingAlerts = spendingAlerts,
+            topPriorityAlert = spendingAlerts.firstOrNull(),
             dueRecurringProposals = dueRecurring,
             families = familyBundle.families,
             selectedFamilyId = familyBundle.selectedFamilyId,
@@ -997,6 +1123,9 @@ class MainViewModel(
             syncConflicts = ctrl.conflicts.values.map { it.conflictItem },
             syncStatusItems = syncStatusItems,
             wallets = activeWallets,
+            defaultWalletId = ctrl.defaultWalletId?.takeIf { defId ->
+                activeWallets.any { it.id == defId && !it.isArchived }
+            },
             walletTransfers = activeData.walletTransfers,
             walletBalances = walletBalances,
             unallocatedSummary = unallocatedSummary,
@@ -1022,7 +1151,8 @@ class MainViewModel(
             currentUserEmail = if (isOfflineMode) null else currentUserEmail,
             themePreference = appPreferences.getThemePreference(),
             isOfflineMode = isOfflineMode,
-            isDeviceOnline = initialOnlineState && !isOfflineMode
+            isDeviceOnline = initialOnlineState && !isOfflineMode,
+            defaultWalletId = appPreferences.getDefaultWalletId()
         )
     )
 
@@ -1141,33 +1271,41 @@ class MainViewModel(
         }
     }
 
-    // --- Categories (Create, Edit, Archive) ---
+    // --- Categories (Create, Edit, Archive, Protected Delete) ---
     fun saveCategory(
         existingId: String?,
         name: String,
         type: TransactionType,
         colorHex: Long,
         iconKey: String,
-        incomeRole: CategoryIncomeRole = CategoryIncomeRole.REGULAR_INCOME
+        incomeRole: CategoryIncomeRole = CategoryIncomeRole.REGULAR_INCOME,
+        classification: CategoryClassification = CategoryClassification.UNSPECIFIED
     ): Boolean {
         val cleanName = name.trim().take(48)
         if (cleanName.isBlank()) return false
         val currentCategories = uiState.value.categories
         val existing = existingId?.let { id -> currentCategories.firstOrNull { it.id == id } }
+        val resolvedType = existing?.type ?: type
         val resolvedRole = when {
             existing?.id == "cat_loan_receipt" -> CategoryIncomeRole.LOAN_RECEIPT
-            type == TransactionType.EXPENSE -> CategoryIncomeRole.REGULAR_INCOME
+            resolvedType == TransactionType.EXPENSE -> CategoryIncomeRole.REGULAR_INCOME
             else -> incomeRole
+        }
+        val resolvedClassification = when {
+            resolvedType == TransactionType.INCOME -> CategoryClassification.UNSPECIFIED
+            existing?.isDeletionProtected == true -> CategoryClassification.ESSENTIAL
+            else -> classification
         }
         val category = Category(
             id = existing?.id ?: "cat_custom_${UUID.randomUUID().toString().take(8)}",
             name = cleanName,
-            type = existing?.type ?: type,
+            type = resolvedType,
             colorHex = colorHex,
             iconKey = iconKey.ifBlank { "receipt" },
             isArchived = existing?.isArchived ?: false,
             isBuiltIn = existing?.isBuiltIn ?: false,
-            incomeRole = resolvedRole
+            incomeRole = resolvedRole,
+            classification = resolvedClassification
         )
 
         if (controlState.value.isDemoMode) {
@@ -1191,6 +1329,73 @@ class MainViewModel(
             }
         }
         return true
+    }
+
+    fun deleteCategory(categoryId: String): Boolean {
+        val current = uiState.value.categories.firstOrNull { it.id == categoryId }
+        if (current == null || current.isDeletionProtected) {
+            controlState.update {
+                it.copy(
+                    cloudErrorMessage = "Kategori kebutuhan pokok bawaan (${current?.name ?: "ini"}) dilindungi dan tidak dapat dihapus. Anda tetap dapat mengedit atau mengarsipkannya."
+                )
+            }
+            return false
+        }
+        if (controlState.value.isDemoMode) {
+            demoBundle.update { b ->
+                b.copy(categories = b.categories.filterNot { it.id == categoryId })
+            }
+        } else {
+            viewModelScope.launch {
+                val deleted = localRepository?.deleteCategory(categoryId) ?: false
+                controlState.update {
+                    if (deleted) {
+                        it.copy(
+                            cloudStatusMessage = "Kategori \"${current.name}\" dihapus. Transaksi lama tetap aman dan ditandai Belum dikategorikan.",
+                            cloudErrorMessage = null
+                        )
+                    } else {
+                        it.copy(
+                            cloudErrorMessage = "Kategori kebutuhan pokok bawaan tidak dapat dihapus."
+                        )
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    fun assignTransactionCategory(txId: String, categoryId: String) {
+        val targetCat = uiState.value.categories.firstOrNull { it.id == categoryId } ?: return
+        val existingTx = uiState.value.transactions.firstOrNull { it.id == txId } ?: return
+        if (controlState.value.isDemoMode || existingTx.isDemoData) {
+            demoBundle.update { b ->
+                b.copy(
+                    transactions = b.transactions.map { tx ->
+                        if (tx.id == txId) tx.copy(categoryId = categoryId) else tx
+                    }
+                )
+            }
+            return
+        }
+        val updatedTx = existingTx.copy(categoryId = categoryId)
+        viewModelScope.launch {
+            val synced = syncEntityWrite(
+                entityType = SyncEntityType.TRANSACTION,
+                entityId = updatedTx.id,
+                localWrite = { localRepository?.assignTransactionCategory(txId, categoryId) },
+                cloudWrite = { firestoreRepository.upsertTransaction(updatedTx) },
+                onCloudSuccess = { recentlySyncedTxOverrides.update { it + (updatedTx.id to updatedTx) } }
+            )
+            if (synced) {
+                controlState.update {
+                    it.copy(
+                        cloudStatusMessage = "Kategori transaksi diubah ke \"${targetCat.name}\".",
+                        cloudErrorMessage = null
+                    )
+                }
+            }
+        }
     }
 
     fun toggleArchiveCategory(categoryId: String) {
@@ -1281,7 +1486,8 @@ class MainViewModel(
         entityId: String,
         localWrite: suspend () -> Unit,
         cloudWrite: suspend () -> Result<Unit>,
-        offlineQueuedMessage: String = "Perubahan tersimpan di perangkat (Menunggu sinkronisasi)."
+        offlineQueuedMessage: String = "Perubahan tersimpan di perangkat (Menunggu sinkronisasi).",
+        onCloudSuccess: (() -> Unit)? = null
     ): Boolean {
         localWrite()
         val key = SyncMetadataEntity.key(entityType, entityId)
@@ -1301,6 +1507,9 @@ class MainViewModel(
             return true
         }
         if (!controlState.value.isDeviceOnline) {
+            if (entityType == SyncEntityType.TRANSACTION) {
+                recentlySyncedTxOverrides.update { it - entityId }
+            }
             localRepository?.markSyncStatus(
                 entityType = entityType,
                 entityId = entityId,
@@ -1316,6 +1525,9 @@ class MainViewModel(
             }
             return false
         }
+        if (entityType == SyncEntityType.TRANSACTION) {
+            recentlySyncedTxOverrides.update { it - entityId }
+        }
         localRepository?.markSyncStatus(
             entityType = entityType,
             entityId = entityId,
@@ -1324,6 +1536,7 @@ class MainViewModel(
         )
         return cloudWrite()
             .onSuccess {
+                onCloudSuccess?.invoke()
                 localRepository?.markSyncStatus(
                     entityType = entityType,
                     entityId = entityId,
@@ -1374,6 +1587,9 @@ class MainViewModel(
             return
         }
         if (!controlState.value.isDeviceOnline) {
+            if (entityType == SyncEntityType.TRANSACTION) {
+                recentlySyncedTxOverrides.update { it - entityId }
+            }
             localRepository?.markSyncStatus(
                 entityType = entityType,
                 entityId = entityId,
@@ -1391,6 +1607,9 @@ class MainViewModel(
         }
         cloudDelete()
             .onSuccess {
+                if (entityType == SyncEntityType.TRANSACTION) {
+                    recentlySyncedTxOverrides.update { it - entityId }
+                }
                 localDelete()
                 controlState.update {
                     it.copy(
@@ -1487,6 +1706,7 @@ class MainViewModel(
                     if (controlState.value.isDeviceOnline) {
                         firestoreRepository.deleteTransactionsByIds(deletedIds.toList())
                             .onSuccess {
+                                recentlySyncedTxOverrides.update { cur -> cur - deletedIds }
                                 localRepository?.deleteTransactionsByIds(deletedIds.toList())
                                 localRepository?.insertResetLog(log)
                                 controlState.update {
@@ -1613,6 +1833,7 @@ class MainViewModel(
                     localRepository?.upsertTransactionMetadataBatch(metaEntities)
                     firestoreRepository.upsertTransactionsBatch(restored)
                         .onSuccess {
+                            recentlySyncedTxOverrides.update { cur -> cur + restored.associateBy { it.id } }
                             val now = System.currentTimeMillis()
                             localRepository?.upsertSyncMetadataBatch(
                                 restored.map { tx ->
@@ -1719,6 +1940,35 @@ class MainViewModel(
         return true
     }
 
+    fun setDefaultWallet(walletId: String?) {
+        if (walletId.isNullOrBlank()) {
+            appPreferences.setDefaultWalletId(null)
+            controlState.update {
+                it.copy(
+                    defaultWalletId = null,
+                    cloudStatusMessage = "Dompet default dihapus. Anda dapat memilih dompet secara langsung setiap mencatat transaksi.",
+                    cloudErrorMessage = null
+                )
+            }
+            return
+        }
+        val target = uiState.value.wallets.firstOrNull { it.id == walletId && !it.isArchived }
+        if (target == null) {
+            controlState.update {
+                it.copy(cloudErrorMessage = "Dompet tidak ditemukan atau sedang diarsipkan.", cloudStatusMessage = null)
+            }
+            return
+        }
+        appPreferences.setDefaultWalletId(target.id)
+        controlState.update {
+            it.copy(
+                defaultWalletId = target.id,
+                cloudStatusMessage = "Dompet \"${target.name}\" dijadikan dompet default.",
+                cloudErrorMessage = null
+            )
+        }
+    }
+
     fun toggleArchiveWallet(walletId: String, archive: Boolean) {
         val target = uiState.value.wallets.firstOrNull { it.id == walletId } ?: return
         if (archive && uiState.value.wallets.count { !it.isArchived && it.id != walletId } == 0) {
@@ -1727,15 +1977,23 @@ class MainViewModel(
             }
             return
         }
+        val clearDefault = archive && controlState.value.defaultWalletId == walletId
+        if (clearDefault) {
+            appPreferences.setDefaultWalletId(null)
+        }
         if (controlState.value.isDemoMode) {
             demoBundle.update { bundle ->
                 bundle.copy(wallets = bundle.wallets.map { if (it.id == walletId) it.copy(isArchived = archive) else it })
+            }
+            if (clearDefault) {
+                controlState.update { it.copy(defaultWalletId = null) }
             }
         } else {
             viewModelScope.launch {
                 localRepository?.setWalletArchived(walletId, archive)
                 controlState.update {
                     it.copy(
+                        defaultWalletId = if (clearDefault) null else it.defaultWalletId,
                         cloudStatusMessage = if (archive) {
                             "Dompet \"${target.name}\" diarsipkan. Semua riwayat transaksi tetap dipertahankan."
                         } else {
@@ -1989,7 +2247,8 @@ class MainViewModel(
                     entityId = updatedTx.id,
                     localWrite = { localRepository?.allocateTransactionToWallet(txId, targetWalletId) },
                     cloudWrite = { firestoreRepository.upsertTransaction(updatedTx) },
-                    offlineQueuedMessage = "Alokasi ke \"${targetWallet.name}\" tersimpan lokal, menunggu sinkronisasi."
+                    offlineQueuedMessage = "Alokasi ke \"${targetWallet.name}\" tersimpan lokal, menunggu sinkronisasi.",
+                    onCloudSuccess = { recentlySyncedTxOverrides.update { it + (updatedTx.id to updatedTx) } }
                 )
             }
             controlState.update {
@@ -2025,7 +2284,8 @@ class MainViewModel(
                         entityType = SyncEntityType.TRANSACTION,
                         entityId = updated.id,
                         localWrite = { localRepository?.allocateTransactionToWallet(updated.id, targetWalletId) },
-                        cloudWrite = { firestoreRepository.upsertTransaction(updated) }
+                        cloudWrite = { firestoreRepository.upsertTransaction(updated) },
+                        onCloudSuccess = { recentlySyncedTxOverrides.update { it + (updated.id to updated) } }
                     )
                 }
             }
@@ -2053,23 +2313,41 @@ class MainViewModel(
         createDebtFromLoan: Boolean = false,
         loanPartyName: String = "",
         loanDueDateEpochDay: Long? = null,
-        loanPriority: DebtPriority = DebtPriority.MEDIUM
+        loanPriority: DebtPriority = DebtPriority.MEDIUM,
+        clientTransactionId: String? = null
     ): Boolean {
-        val validation = TransactionValidator.validate(
-            rawDigits = amountRupiah.toString(),
-            dateEpochDay = dateEpochDay,
-            todayEpochDay = controlState.value.referenceDay
-        )
-        if (!validation.isValid) return false
-
         val isDemo = controlState.value.isDemoMode
         val categoryLookup = (uiState.value.categories + SampleFinanceData.systemTransferCategories).associateBy { it.id }
         val selectedCat = categoryLookup[categoryId]
         val existingTx = existingId?.let { findTransactionById(it) }
+        val validWalletIds = uiState.value.wallets
+            .filter { !it.isArchived || it.id == existingTx?.accountId }
+            .map { it.id }
+            .toSet()
+
+        val cleanDigits = if (amountRupiah > 0L) amountRupiah.toString() else ""
+        val validation = TransactionValidator.validateComplete(
+            rawDigits = cleanDigits,
+            dateEpochDay = dateEpochDay,
+            selectedCategory = selectedCat,
+            expectedType = type,
+            accountId = accountId,
+            validAccountIds = validWalletIds,
+            todayEpochDay = controlState.value.referenceDay
+        )
+        if (!validation.isValid || selectedCat == null) {
+            val errMsg = validation.walletError
+                ?: validation.categoryError
+                ?: validation.amountError
+                ?: validation.dateError
+                ?: "Periksa kembali nominal, kategori, dompet tujuan, dan tanggal."
+            controlState.update { it.copy(cloudErrorMessage = errMsg, cloudStatusMessage = null) }
+            return false
+        }
 
         val effectiveNature = when {
             type == TransactionType.INCOME &&
-                (categoryId == "cat_loan_receipt" || selectedCat?.incomeRole == CategoryIncomeRole.LOAN_RECEIPT) ->
+                (categoryId == "cat_loan_receipt" || selectedCat.incomeRole == CategoryIncomeRole.LOAN_RECEIPT) ->
                 TransactionNature.LOAN_RECEIPT
             categoryId == "cat_debt_payment" -> TransactionNature.DEBT_PAYMENT
             categoryId == "cat_goal_transfer" -> TransactionNature.GOAL_TRANSFER
@@ -2114,7 +2392,9 @@ class MainViewModel(
             existingTx?.linkedGoalId
         } else null
 
-        val txId = existingId ?: "tx_${UUID.randomUUID().toString().take(8)}"
+        val txId = existingId?.takeIf { it.isNotBlank() }
+            ?: clientTransactionId?.takeIf { it.isNotBlank() }
+            ?: "tx_${UUID.randomUUID().toString().take(8)}"
         val tx = Transaction(
             id = txId,
             type = type,
@@ -2129,13 +2409,14 @@ class MainViewModel(
             isDemoData = isDemo,
             nature = effectiveNature,
             linkedDebtId = resolvedLinkedDebtId,
-            linkedGoalId = resolvedLinkedGoalId
+            linkedGoalId = resolvedLinkedGoalId,
+            isWalletAllocated = true
         )
 
         if (isDemo) {
             demoBundle.update { bundle ->
-                val updatedTxs = if (existingId != null && bundle.transactions.any { it.id == existingId }) {
-                    bundle.transactions.map { if (it.id == existingId) tx else it }
+                val updatedTxs = if (bundle.transactions.any { it.id == tx.id }) {
+                    bundle.transactions.map { if (it.id == tx.id) tx else it }
                 } else {
                     listOf(tx) + bundle.transactions
                 }
@@ -2147,38 +2428,53 @@ class MainViewModel(
                 bundle.copy(transactions = updatedTxs, debts = updatedDebts)
             }
         } else {
+            val acquired = synchronized(transactionSaveLock) {
+                inFlightTransactionSaveIds.add(tx.id)
+            }
+            if (!acquired) {
+                return false
+            }
             viewModelScope.launch {
-                syncEntityWrite(
-                    entityType = SyncEntityType.TRANSACTION,
-                    entityId = tx.id,
-                    localWrite = {
-                        localRepository?.upsertTransaction(tx)
-                        if (effectiveNature != TransactionNature.STANDARD ||
-                            resolvedLinkedDebtId != null ||
-                            resolvedLinkedGoalId != null
-                        ) {
-                            localRepository?.upsertTransactionMetadata(
-                                txId = tx.id,
-                                nature = effectiveNature,
-                                linkedDebtId = resolvedLinkedDebtId,
-                                linkedGoalId = resolvedLinkedGoalId
-                            )
-                        } else {
-                            localRepository?.deleteTransactionMetadataByIds(listOf(tx.id))
-                        }
-                    },
-                    cloudWrite = { firestoreRepository.upsertTransaction(tx) },
-                    offlineQueuedMessage = "Transaksi tersimpan lokal. Menunggu sinkronisasi ke cloud."
-                )
-                if (createdDebtItem != null) {
-                    val newDebt = createdDebtItem!!
+                try {
                     syncEntityWrite(
-                        entityType = SyncEntityType.DEBT,
-                        entityId = newDebt.id,
-                        localWrite = { localRepository?.upsertDebt(newDebt) },
-                        cloudWrite = { firestoreRepository.upsertDebt(newDebt) },
-                        offlineQueuedMessage = "Utang tertaut tersimpan lokal. Menunggu sinkronisasi."
+                        entityType = SyncEntityType.TRANSACTION,
+                        entityId = tx.id,
+                        localWrite = {
+                            localRepository?.upsertTransaction(tx)
+                            if (effectiveNature != TransactionNature.STANDARD ||
+                                resolvedLinkedDebtId != null ||
+                                resolvedLinkedGoalId != null
+                            ) {
+                                localRepository?.upsertTransactionMetadata(
+                                    txId = tx.id,
+                                    nature = effectiveNature,
+                                    linkedDebtId = resolvedLinkedDebtId,
+                                    linkedGoalId = resolvedLinkedGoalId
+                                )
+                            } else {
+                                localRepository?.deleteTransactionMetadataByIds(listOf(tx.id))
+                            }
+                        },
+                        cloudWrite = { firestoreRepository.upsertTransaction(tx) },
+                        offlineQueuedMessage = "Transaksi tersimpan lokal. Menunggu sinkronisasi ke cloud.",
+                        onCloudSuccess = {
+                            recentlySyncedTxOverrides.update { it + (tx.id to tx) }
+                        }
                     )
+                    if (createdDebtItem != null) {
+                        val newDebt = createdDebtItem!!
+                        syncEntityWrite(
+                            entityType = SyncEntityType.DEBT,
+                            entityId = newDebt.id,
+                            localWrite = { localRepository?.upsertDebt(newDebt) },
+                            cloudWrite = { firestoreRepository.upsertDebt(newDebt) },
+                            offlineQueuedMessage = "Utang tertaut tersimpan lokal. Menunggu sinkronisasi."
+                        )
+                    }
+                } finally {
+                    synchronized(transactionSaveLock) {
+                        inFlightTransactionSaveIds.remove(tx.id)
+                    }
                 }
             }
         }
@@ -2236,13 +2532,15 @@ class MainViewModel(
                     entityType = SyncEntityType.TRANSACTION,
                     entityId = approvedTx.id,
                     localWrite = { localRepository?.upsertTransaction(approvedTx) },
-                    cloudWrite = { firestoreRepository.upsertTransaction(approvedTx) }
+                    cloudWrite = { firestoreRepository.upsertTransaction(approvedTx) },
+                    onCloudSuccess = { recentlySyncedTxOverrides.update { it + (approvedTx.id to approvedTx) } }
                 )
                 syncEntityWrite(
                     entityType = SyncEntityType.TRANSACTION,
                     entityId = updatedTemplate.id,
                     localWrite = { localRepository?.upsertTransaction(updatedTemplate) },
-                    cloudWrite = { firestoreRepository.upsertTransaction(updatedTemplate) }
+                    cloudWrite = { firestoreRepository.upsertTransaction(updatedTemplate) },
+                    onCloudSuccess = { recentlySyncedTxOverrides.update { it + (updatedTemplate.id to updatedTemplate) } }
                 )
             }
         }
@@ -2264,7 +2562,8 @@ class MainViewModel(
                     entityType = SyncEntityType.TRANSACTION,
                     entityId = updatedTemplate.id,
                     localWrite = { localRepository?.upsertTransaction(updatedTemplate) },
-                    cloudWrite = { firestoreRepository.upsertTransaction(updatedTemplate) }
+                    cloudWrite = { firestoreRepository.upsertTransaction(updatedTemplate) },
+                    onCloudSuccess = { recentlySyncedTxOverrides.update { it + (updatedTemplate.id to updatedTemplate) } }
                 )
             }
         }
@@ -3386,6 +3685,75 @@ class MainViewModel(
         controlState.update { it.copy(transactionTypeFilter = type) }
     }
 
+    fun setTransactionWalletFilter(walletId: String?) {
+        controlState.update { it.copy(transactionWalletIdFilter = walletId?.takeIf { id -> id.isNotBlank() }) }
+    }
+
+    fun setTransactionCategoryFilter(categoryId: String?) {
+        controlState.update { it.copy(transactionCategoryIdFilter = categoryId?.takeIf { id -> id.isNotBlank() }) }
+    }
+
+    fun setTransactionEssentialFilter(filter: EssentialFilter) {
+        controlState.update { it.copy(transactionEssentialFilter = filter) }
+    }
+
+    fun clearTransactionFilters() {
+        controlState.update {
+            it.copy(
+                transactionSearchQuery = "",
+                transactionTypeFilter = null,
+                transactionWalletIdFilter = null,
+                transactionCategoryIdFilter = null,
+                transactionEssentialFilter = EssentialFilter.ALL
+            )
+        }
+    }
+
+    fun setDashboardWalletFilter(walletId: String?) {
+        controlState.update { it.copy(dashboardWalletIdFilter = walletId?.takeIf { id -> id.isNotBlank() }) }
+    }
+
+    fun toggleDashboardCategoryFilter(categoryId: String) {
+        controlState.update { state ->
+            val updated = state.dashboardCategoryIdsFilter.toMutableSet()
+            if (categoryId in updated) updated.remove(categoryId) else updated.add(categoryId)
+            state.copy(dashboardCategoryIdsFilter = updated)
+        }
+    }
+
+    fun setDashboardCategoryFilters(categoryIds: Set<String>) {
+        controlState.update { it.copy(dashboardCategoryIdsFilter = categoryIds) }
+    }
+
+    fun setDashboardTypeFilter(type: TransactionType?) {
+        controlState.update { it.copy(dashboardTypeFilter = type) }
+    }
+
+    fun setDashboardEssentialFilter(filter: EssentialFilter) {
+        controlState.update { it.copy(dashboardEssentialFilter = filter) }
+    }
+
+    fun clearDashboardFilters() {
+        controlState.update {
+            it.copy(
+                dashboardWalletIdFilter = null,
+                dashboardCategoryIdsFilter = emptySet(),
+                dashboardTypeFilter = null,
+                dashboardEssentialFilter = EssentialFilter.ALL
+            )
+        }
+    }
+
+    fun dismissOnboarding() {
+        appPreferences.setOnboardingDismissed(true)
+        controlState.update { it.copy(onboardingDismissed = true) }
+    }
+
+    fun reopenOnboarding() {
+        appPreferences.setOnboardingDismissed(false)
+        controlState.update { it.copy(onboardingDismissed = false) }
+    }
+
     fun setThemePreference(preference: ThemePreference) {
         appPreferences.setThemePreference(preference)
         controlState.update { it.copy(themePreference = preference) }
@@ -3612,6 +3980,7 @@ class MainViewModel(
                     skippedDupCount++
                 } else {
                     if (firestoreRepository.upsertTransaction(tx).isSuccess) {
+                        recentlySyncedTxOverrides.update { it + (tx.id to tx) }
                         repo.markSyncStatus(SyncEntityType.TRANSACTION, tx.id, currentUserId, SyncRecordStatus.SYNCED, now)
                         mergedCount++
                     }
@@ -3795,10 +4164,14 @@ class MainViewModel(
                     when (action) {
                         SyncConflictAction.USE_LOCAL -> {
                             firestoreRepository.upsertTransaction(pair.local).also {
-                                if (it.isSuccess) repo.upsertTransaction(pair.local)
+                                if (it.isSuccess) {
+                                    recentlySyncedTxOverrides.update { cur -> cur + (pair.local.id to pair.local) }
+                                    repo.upsertTransaction(pair.local)
+                                }
                             }
                         }
                         SyncConflictAction.USE_CLOUD -> {
+                            recentlySyncedTxOverrides.update { cur -> cur - pair.cloud.id }
                             repo.upsertTransaction(pair.cloud)
                             Result.success(Unit)
                         }
@@ -3806,6 +4179,7 @@ class MainViewModel(
                             val dupCopy = pair.local.copy(id = "tx_lokal_${UUID.randomUUID().toString().take(8)}")
                             firestoreRepository.upsertTransaction(dupCopy).also {
                                 if (it.isSuccess) {
+                                    recentlySyncedTxOverrides.update { cur -> cur + (dupCopy.id to dupCopy) }
                                     repo.upsertTransaction(dupCopy)
                                     repo.upsertTransaction(pair.cloud)
                                     repo.markSyncStatus(SyncEntityType.TRANSACTION, dupCopy.id, currentUserId, SyncRecordStatus.SYNCED, now)
@@ -3993,9 +4367,17 @@ class MainViewModel(
         return when (meta.syncStatus) {
             SyncRecordStatus.PENDING_SYNC,
             SyncRecordStatus.FAILED -> {
+                var syncedTx: Transaction? = null
                 val result = when (meta.entityType) {
-                    SyncEntityType.TRANSACTION -> snapshot.transactions.firstOrNull { it.id == meta.entityId }
-                        ?.let { firestoreRepository.upsertTransaction(it) } ?: Result.success(Unit)
+                    SyncEntityType.TRANSACTION -> {
+                        val tx = snapshot.transactions.firstOrNull { it.id == meta.entityId }
+                        if (tx != null) {
+                            syncedTx = tx
+                            firestoreRepository.upsertTransaction(tx)
+                        } else {
+                            Result.success(Unit)
+                        }
+                    }
                     SyncEntityType.BUDGET -> snapshot.budgets.firstOrNull { it.id == meta.entityId }
                         ?.let { firestoreRepository.upsertBudget(it) } ?: Result.success(Unit)
                     SyncEntityType.DEBT -> snapshot.debts.firstOrNull { it.id == meta.entityId }
@@ -4011,6 +4393,10 @@ class MainViewModel(
                     else -> Result.success(Unit)
                 }
                 if (result.isSuccess) {
+                    if (syncedTx != null) {
+                        val tx = syncedTx!!
+                        recentlySyncedTxOverrides.update { it + (tx.id to tx) }
+                    }
                     repo.markSyncStatus(meta.entityType, meta.entityId, currentUserId, SyncRecordStatus.SYNCED, now)
                     true to null
                 } else {
@@ -4173,14 +4559,43 @@ class MainViewModel(
         dueDebtReminder: Boolean,
         recurringReminder: Boolean
     ) {
+        setExtendedNotificationSettings(
+            notificationsEnabled = notificationsEnabled,
+            dueDebtReminder = dueDebtReminder,
+            recurringReminder = recurringReminder,
+            digestFrequency = controlState.value.notificationDigestFrequency,
+            spendingThresholdRupiah = controlState.value.spendingAlertThresholdRupiah,
+            budgetAlertEnabled = controlState.value.budgetAlertEnabled,
+            nonEssentialSurgeAlertEnabled = controlState.value.nonEssentialSurgeAlertEnabled
+        )
+    }
+
+    fun setExtendedNotificationSettings(
+        notificationsEnabled: Boolean,
+        dueDebtReminder: Boolean,
+        recurringReminder: Boolean,
+        digestFrequency: NotificationDigestFrequency,
+        spendingThresholdRupiah: Long,
+        budgetAlertEnabled: Boolean,
+        nonEssentialSurgeAlertEnabled: Boolean
+    ) {
+        val safeThreshold = spendingThresholdRupiah.coerceAtLeast(0L)
         appPreferences.setNotificationsEnabled(notificationsEnabled)
         appPreferences.setDueDebtReminderEnabled(dueDebtReminder)
         appPreferences.setRecurringReminderEnabled(recurringReminder)
+        appPreferences.setNotificationDigestFrequency(digestFrequency)
+        appPreferences.setSpendingAlertThresholdRupiah(safeThreshold)
+        appPreferences.setBudgetAlertEnabled(budgetAlertEnabled)
+        appPreferences.setNonEssentialSurgeAlertEnabled(nonEssentialSurgeAlertEnabled)
         controlState.update {
             it.copy(
                 notificationsEnabled = notificationsEnabled,
                 dueDebtReminderEnabled = dueDebtReminder,
-                recurringReminderEnabled = recurringReminder
+                recurringReminderEnabled = recurringReminder,
+                notificationDigestFrequency = digestFrequency,
+                spendingAlertThresholdRupiah = safeThreshold,
+                budgetAlertEnabled = budgetAlertEnabled,
+                nonEssentialSurgeAlertEnabled = nonEssentialSurgeAlertEnabled
             )
         }
         if (!isOfflineMode) {
@@ -4378,10 +4793,12 @@ class MainViewModel(
                 firestoreRepository.deleteAccountDocumentAndSubcollections().getOrThrow()
             }
             if (deleteLocalOfflineData) {
+                recentlySyncedTxOverrides.value = emptyMap()
                 localRepository?.clearAllLocalDataIncludingAssetsAndLogs()
                 localRepository?.deleteLocalProfile("local")
                 localRepository?.deleteLocalProfile(currentUserId)
                 appPreferences.clearLocalProfileSettingsOnly()
+                controlState.update { it.copy(defaultWalletId = null) }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -4409,7 +4826,7 @@ class MainViewModel(
     }
 
     class Factory(
-        private val firestoreRepository: FirestoreFinanceRepository,
+        private val firestoreRepository: CloudFinanceGateway,
         private val appPreferences: AppPreferences,
         private val currentUserId: String,
         private val currentUserDisplayName: String,

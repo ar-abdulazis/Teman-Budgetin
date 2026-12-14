@@ -46,6 +46,31 @@ enum class CategoryIncomeRole(val label: String) {
     LOAN_RECEIPT("Penerimaan Pinjaman (Menambah Utang)")
 }
 
+enum class CategoryClassification(val label: String) {
+    ESSENTIAL("Kebutuhan Pokok"),
+    NON_ESSENTIAL("Nonpokok"),
+    UNSPECIFIED("Belum Ditandai")
+}
+
+enum class EssentialFilter(val label: String) {
+    ALL("Semua"),
+    ESSENTIAL("Kebutuhan Pokok"),
+    NON_ESSENTIAL("Nonpokok"),
+    UNSPECIFIED("Belum Ditandai / Kategori")
+}
+
+enum class NotificationDigestFrequency(val label: String, val minDaysBetweenDigests: Long) {
+    OFF("Mati", Long.MAX_VALUE),
+    DAILY("Ringkasan Harian", 1L),
+    WEEKLY("Ringkasan Mingguan", 7L)
+}
+
+enum class SpendingAlertSeverity {
+    INFO,
+    WARNING,
+    HIGH
+}
+
 enum class TransactionNature(val label: String) {
     STANDARD("Transaksi Biasa"),
     LOAN_RECEIPT("Penerimaan Pinjaman"),
@@ -200,8 +225,12 @@ data class Category(
     val iconKey: String,
     val isArchived: Boolean = false,
     val isBuiltIn: Boolean = true,
-    val incomeRole: CategoryIncomeRole = CategoryIncomeRole.REGULAR_INCOME
-)
+    val incomeRole: CategoryIncomeRole = CategoryIncomeRole.REGULAR_INCOME,
+    val classification: CategoryClassification = CategoryClassification.UNSPECIFIED
+) {
+    val isDeletionProtected: Boolean
+        get() = isBuiltIn && classification == CategoryClassification.ESSENTIAL
+}
 
 data class Transaction(
     val id: String,
@@ -529,6 +558,57 @@ data class RecurringDueProposal(
     val accountName: String
 )
 
+data class DashboardFilterCriteria(
+    val timeFilter: TimeFilter = TimeFilter.MONTHLY,
+    val customRange: DateRange = DateRange(0L, 0L),
+    val walletId: String? = null,
+    val categoryIds: Set<String> = emptySet(),
+    val transactionType: TransactionType? = null,
+    val essentialFilter: EssentialFilter = EssentialFilter.ALL,
+    val searchQuery: String = ""
+) {
+    val activeExtraFilterCount: Int
+        get() {
+            var count = 0
+            if (!walletId.isNullOrBlank()) count++
+            if (categoryIds.isNotEmpty()) count++
+            if (transactionType != null) count++
+            if (essentialFilter != EssentialFilter.ALL) count++
+            if (searchQuery.isNotBlank()) count++
+            return count
+        }
+
+    val hasExtraFilters: Boolean get() = activeExtraFilterCount > 0
+}
+
+data class EssentialBreakdownSummary(
+    val essentialRupiah: Long = 0L,
+    val nonEssentialRupiah: Long = 0L,
+    val unspecifiedCategoryRupiah: Long = 0L,
+    val uncategorizedExpenseRupiah: Long = 0L,
+    val essentialCount: Int = 0,
+    val nonEssentialCount: Int = 0,
+    val unspecifiedCategoryCount: Int = 0,
+    val uncategorizedCount: Int = 0
+) {
+    val totalClassifiedExpenseRupiah: Long
+        get() = essentialRupiah + nonEssentialRupiah + unspecifiedCategoryRupiah + uncategorizedExpenseRupiah
+    val hasNeedsAttention: Boolean
+        get() = unspecifiedCategoryCount > 0 || uncategorizedCount > 0
+}
+
+data class SpendingNotificationAlert(
+    val id: String,
+    val title: String,
+    val message: String,
+    val topicLabel: String,
+    val periodLabel: String,
+    val amountOrDeltaLabel: String,
+    val severity: SpendingAlertSeverity,
+    val sourceTransactionIds: List<String> = emptyList(),
+    val targetCategoryId: String? = null
+)
+
 data class DashboardSummary(
     val totalIncome: Long,
     val totalExpense: Long,
@@ -552,7 +632,9 @@ data class DashboardSummary(
     val totalReceivableDisbursements: Long = 0L,
     val totalReceivableInterest: Long = 0L,
     val totalZakatPaid: Long = 0L,
-    val totalReconciliationAdjustmentNet: Long = 0L
+    val totalReconciliationAdjustmentNet: Long = 0L,
+    val essentialBreakdown: EssentialBreakdownSummary = EssentialBreakdownSummary(),
+    val activeFilterCount: Int = 0
 )
 
 enum class AnalysisLabel(val label: String) {

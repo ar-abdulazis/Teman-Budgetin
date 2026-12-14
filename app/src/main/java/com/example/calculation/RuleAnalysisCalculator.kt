@@ -4,6 +4,7 @@ import com.example.model.AnalysisLabel
 import com.example.model.AnalysisMetricItem
 import com.example.model.BudgetItem
 import com.example.model.Category
+import com.example.model.CategoryClassification
 import com.example.model.DateRange
 import com.example.model.DebtItem
 import com.example.model.DebtKind
@@ -367,6 +368,119 @@ object RuleAnalysisCalculator {
                         "Baru terdapat ${periodExpenses.size} transaksi pengeluaran di periode ini sehingga persentase kategori dapat cepat berubah saat catatan baru masuk."
                     } else null,
                     sourceTransactionIds = topTxIds
+                )
+            )
+        }
+
+        // Rule 5B: Pola pengeluaran nonpokok dibanding periode pembanding (netral & berbasis catatan)
+        val curNonEssentialTxs = currentComparableTxs.filter {
+            it.type == TransactionType.EXPENSE &&
+                it.effectiveNature(categoryMap) == TransactionNature.STANDARD &&
+                categoryMap[it.categoryId]?.classification == CategoryClassification.NON_ESSENTIAL
+        }
+        val prevNonEssentialTxs = previousComparableTxs.filter {
+            it.type == TransactionType.EXPENSE &&
+                it.effectiveNature(categoryMap) == TransactionNature.STANDARD &&
+                categoryMap[it.categoryId]?.classification == CategoryClassification.NON_ESSENTIAL
+        }
+        val curNonEssentialSum = curNonEssentialTxs.sumOf { it.amountRupiah }
+        val prevNonEssentialSum = prevNonEssentialTxs.sumOf { it.amountRupiah }
+
+        if (curNonEssentialTxs.isNotEmpty()) {
+            if (!hasPreviousData || prevNonEssentialSum <= 0L) {
+                insights.add(
+                    RuleAnalysisInsight(
+                        id = "rule_non_essential_increase",
+                        title = "Ringkasan Pengeluaran Nonpokok",
+                        badge = AnalysisLabel.RECORDED,
+                        periodLabel = comparisonPeriodCombined,
+                        metrics = listOf(
+                            AnalysisMetricItem(
+                                "Nonpokok periode ini ($curLabel)",
+                                "${RupiahFormatter.format(curNonEssentialSum)} (${curNonEssentialTxs.size}x)",
+                                AnalysisLabel.RECORDED
+                            ),
+                            AnalysisMetricItem(
+                                "Pembanding ($prevLabel)",
+                                RupiahFormatter.format(prevNonEssentialSum),
+                                AnalysisLabel.RECORDED
+                            )
+                        ),
+                        calculationMethod = "Menjumlahkan transaksi pada kategori bertanda Nonpokok pada periode aktif ($curLabel).",
+                        reason = "Data belum cukup pada periode pembanding untuk menghitung perubahan persentase pengeluaran nonpokok secara seimbang.",
+                        limitationNote = "Perbandingan otomatis hanya dihitung apabila periode pembanding juga memiliki transaksi nonpokok tercatat.",
+                        sourceTransactionIds = curNonEssentialTxs.map { it.id },
+                        isInsufficientData = true
+                    )
+                )
+            } else {
+                val nonEssDiff = curNonEssentialSum - prevNonEssentialSum
+                val nonEssPct = (nonEssDiff.toFloat() / prevNonEssentialSum.toFloat()) * 100f
+                if (nonEssDiff >= 50_000L && nonEssPct >= 20f) {
+                    val pctText = String.format(indoLocale, "%.1f", nonEssPct)
+                    val combinedIds = (curNonEssentialTxs + prevNonEssentialTxs)
+                        .sortedByDescending { it.dateEpochDay }
+                        .map { it.id }
+                    insights.add(
+                        RuleAnalysisInsight(
+                            id = "rule_non_essential_increase",
+                            title = "Porsi Pengeluaran Nonpokok Naik $pctText%",
+                            badge = AnalysisLabel.SUGGESTION,
+                            periodLabel = comparisonPeriodCombined,
+                            metrics = listOf(
+                                AnalysisMetricItem(
+                                    "Nonpokok periode ini ($curLabel)",
+                                    RupiahFormatter.format(curNonEssentialSum),
+                                    AnalysisLabel.RECORDED
+                                ),
+                                AnalysisMetricItem(
+                                    "Pembanding ($prevLabel)",
+                                    RupiahFormatter.format(prevNonEssentialSum),
+                                    AnalysisLabel.RECORDED
+                                ),
+                                AnalysisMetricItem(
+                                    "Selisih tercatat",
+                                    "+${RupiahFormatter.format(nonEssDiff)} (+$pctText%)",
+                                    AnalysisLabel.RECORDED
+                                )
+                            ),
+                            calculationMethod = "Membandingkan total transaksi pada kategori Nonpokok di rentang $curLabel terhadap $prevLabel.",
+                            reason = "Tercatat kenaikan pengeluaran nonpokok sebesar ${RupiahFormatter.format(nonEssDiff)} (+$pctText%) dibanding periode pembanding. Anda dapat meninjau kembali daftar transaksinya atau memindahkan dana cadangan bila diperlukan.",
+                            limitationNote = if (!effectiveComparable) {
+                                overallLimitation ?: "Rentang pembanding masih berjalan sehingga nilai akhir dapat berubah."
+                            } else {
+                                "Hanya menghitung transaksi dengan kategori bertanda Nonpokok; kategori berstatus Belum Ditandai tidak ikut terhitung di angka ini."
+                            },
+                            sourceTransactionIds = combinedIds,
+                            isInsufficientData = false
+                        )
+                    )
+                }
+            }
+        }
+
+        // Rule 5C: Frekuensi pengeluaran nonpokok dalam periode aktif
+        val activeNonEssentialTxs = periodExpenses.filter {
+            categoryMap[it.categoryId]?.classification == CategoryClassification.NON_ESSENTIAL
+        }
+        if (activeNonEssentialTxs.size >= 3) {
+            val activeNonEssentialSum = activeNonEssentialTxs.sumOf { it.amountRupiah }
+            val fullPeriodText = "${DateUtils.formatShortDate(periods.currentStart)} - ${DateUtils.formatShortDate(periods.currentEnd)}"
+            insights.add(
+                RuleAnalysisInsight(
+                    id = "rule_non_essential_frequency",
+                    title = "Frekuensi Transaksi Nonpokok: ${activeNonEssentialTxs.size} Kali",
+                    badge = AnalysisLabel.RECORDED,
+                    periodLabel = fullPeriodText,
+                    metrics = listOf(
+                        AnalysisMetricItem("Jumlah transaksi nonpokok", "${activeNonEssentialTxs.size} transaksi", AnalysisLabel.RECORDED),
+                        AnalysisMetricItem("Total nominal tercatat", RupiahFormatter.format(activeNonEssentialSum), AnalysisLabel.RECORDED)
+                    ),
+                    calculationMethod = "Menghitung frekuensi dan total nominal transaksi pada kategori Nonpokok selama rentang $fullPeriodText.",
+                    reason = "Tercatat ${activeNonEssentialTxs.size} transaksi nonpokok dengan total ${RupiahFormatter.format(activeNonEssentialSum)} pada periode ini. Catatan ini membantu Anda melihat frekuensi transaksi kecil yang terkumpul.",
+                    limitationNote = "Penilaian prioritas tetap menjadi keputusan Anda sesuai anggaran yang disiapkan.",
+                    sourceTransactionIds = activeNonEssentialTxs.map { it.id },
+                    isInsufficientData = false
                 )
             )
         }

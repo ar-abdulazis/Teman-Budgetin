@@ -5,7 +5,9 @@ import com.example.model.AccountBalanceItem
 import com.example.model.BudgetItem
 import com.example.model.BudgetSummaryItem
 import com.example.model.Category
+import com.example.model.CategoryClassification
 import com.example.model.CategoryExpenseSlice
+import com.example.model.DashboardFilterCriteria
 import com.example.model.DashboardSummary
 import com.example.model.DateRange
 import com.example.model.DebtItem
@@ -13,6 +15,8 @@ import com.example.model.DebtKind
 import com.example.model.DebtPayment
 import com.example.model.DebtSortOrder
 import com.example.model.DebtSummaryItem
+import com.example.model.EssentialBreakdownSummary
+import com.example.model.EssentialFilter
 import com.example.model.GoalAllocation
 import com.example.model.GoalContribution
 import com.example.model.GoalItem
@@ -71,6 +75,8 @@ object FinanceCalculator {
         }
     }
 
+    const val UNCATEGORIZED_CATEGORY_FILTER_ID = "uncategorized"
+
     fun filterTransactions(
         transactions: List<Transaction>,
         filter: TimeFilter,
@@ -81,6 +87,124 @@ object FinanceCalculator {
         return transactions
             .filter { it.dateEpochDay in start..end }
             .sortedByDescending { it.dateEpochDay }
+    }
+
+    fun isUncategorizedTransaction(
+        tx: Transaction,
+        categoryMap: Map<String, Category>
+    ): Boolean = tx.categoryId.isBlank() ||
+        tx.categoryId == UNCATEGORIZED_CATEGORY_FILTER_ID ||
+        categoryMap[tx.categoryId] == null
+
+    fun filterTransactionsWithCriteria(
+        transactions: List<Transaction>,
+        categories: List<Category>,
+        criteria: DashboardFilterCriteria,
+        referenceDay: Long
+    ): List<Transaction> {
+        val categoryMap = categories.associateBy { it.id }
+        val (start, end) = resolvePeriodBounds(criteria.timeFilter, criteria.customRange, referenceDay)
+        val normalizedQuery = criteria.searchQuery.trim().lowercase()
+        val walletFilter = criteria.walletId?.takeIf { it.isNotBlank() }
+
+        return transactions
+            .filter { tx ->
+                if (tx.dateEpochDay !in start..end) return@filter false
+                if (walletFilter != null && tx.accountId != walletFilter) return@filter false
+                if (criteria.transactionType != null && tx.type != criteria.transactionType) return@filter false
+
+                if (criteria.categoryIds.isNotEmpty()) {
+                    val matchesUncategorized = UNCATEGORIZED_CATEGORY_FILTER_ID in criteria.categoryIds &&
+                        isUncategorizedTransaction(tx, categoryMap)
+                    val matchesCategory = tx.categoryId in criteria.categoryIds
+                    if (!matchesCategory && !matchesUncategorized) return@filter false
+                }
+
+                when (criteria.essentialFilter) {
+                    EssentialFilter.ALL -> Unit
+                    EssentialFilter.ESSENTIAL -> {
+                        if (tx.type != TransactionType.EXPENSE ||
+                            tx.effectiveNature(categoryMap) != TransactionNature.STANDARD ||
+                            categoryMap[tx.categoryId]?.classification != CategoryClassification.ESSENTIAL
+                        ) return@filter false
+                    }
+                    EssentialFilter.NON_ESSENTIAL -> {
+                        if (tx.type != TransactionType.EXPENSE ||
+                            tx.effectiveNature(categoryMap) != TransactionNature.STANDARD ||
+                            categoryMap[tx.categoryId]?.classification != CategoryClassification.NON_ESSENTIAL
+                        ) return@filter false
+                    }
+                    EssentialFilter.UNSPECIFIED -> {
+                        val cat = categoryMap[tx.categoryId]
+                        if (tx.type != TransactionType.EXPENSE ||
+                            tx.effectiveNature(categoryMap) != TransactionNature.STANDARD ||
+                            (cat != null && cat.classification != CategoryClassification.UNSPECIFIED)
+                        ) return@filter false
+                    }
+                }
+
+                if (normalizedQuery.isNotBlank()) {
+                    val catName = categoryMap[tx.categoryId]?.name ?: "Belum dikategorikan"
+                    val matchesNote = tx.note.lowercase().contains(normalizedQuery)
+                    val matchesCat = catName.lowercase().contains(normalizedQuery)
+                    if (!matchesNote && !matchesCat) return@filter false
+                }
+
+                true
+            }
+            .sortedByDescending { it.dateEpochDay }
+    }
+
+    fun calculateEssentialBreakdown(
+        transactions: List<Transaction>,
+        categories: List<Category>
+    ): EssentialBreakdownSummary {
+        val categoryMap = categories.associateBy { it.id }
+        var essentialSum = 0L
+        var nonEssentialSum = 0L
+        var unspecifiedSum = 0L
+        var uncategorizedSum = 0L
+        var essentialCount = 0
+        var nonEssentialCount = 0
+        var unspecifiedCount = 0
+        var uncategorizedCount = 0
+
+        transactions.forEach { tx ->
+            if (tx.type != TransactionType.EXPENSE ||
+                tx.effectiveNature(categoryMap) != TransactionNature.STANDARD
+            ) return@forEach
+
+            val cat = categoryMap[tx.categoryId]
+            when {
+                isUncategorizedTransaction(tx, categoryMap) || cat == null -> {
+                    uncategorizedSum += tx.amountRupiah
+                    uncategorizedCount++
+                }
+                cat.classification == CategoryClassification.ESSENTIAL -> {
+                    essentialSum += tx.amountRupiah
+                    essentialCount++
+                }
+                cat.classification == CategoryClassification.NON_ESSENTIAL -> {
+                    nonEssentialSum += tx.amountRupiah
+                    nonEssentialCount++
+                }
+                else -> {
+                    unspecifiedSum += tx.amountRupiah
+                    unspecifiedCount++
+                }
+            }
+        }
+
+        return EssentialBreakdownSummary(
+            essentialRupiah = essentialSum,
+            nonEssentialRupiah = nonEssentialSum,
+            unspecifiedCategoryRupiah = unspecifiedSum,
+            uncategorizedExpenseRupiah = uncategorizedSum,
+            essentialCount = essentialCount,
+            nonEssentialCount = nonEssentialCount,
+            unspecifiedCategoryCount = unspecifiedCount,
+            uncategorizedCount = uncategorizedCount
+        )
     }
 
     fun calculateDashboardSummary(
@@ -98,10 +222,20 @@ object FinanceCalculator {
         goalAllocations: List<GoalAllocation> = emptyList(),
         goalUsages: List<GoalUsage> = emptyList(),
         transfers: List<WalletTransfer> = emptyList(),
-        wallets: List<Wallet> = emptyList()
+        wallets: List<Wallet> = emptyList(),
+        filterCriteria: DashboardFilterCriteria? = null
     ): DashboardSummary {
         val categoryMap = categories.associateBy { it.id }
-        val filtered = filterTransactions(transactions, filter, customRange, referenceDay)
+        val effectiveCriteria = filterCriteria ?: DashboardFilterCriteria(
+            timeFilter = filter,
+            customRange = customRange
+        )
+        val filtered = filterTransactionsWithCriteria(
+            transactions = transactions,
+            categories = categories,
+            criteria = effectiveCriteria,
+            referenceDay = referenceDay
+        )
 
         val totalIncome = filtered
             .filter {
@@ -143,8 +277,30 @@ object FinanceCalculator {
             .sumOf { if (it.type == TransactionType.INCOME) it.amountRupiah else -it.amountRupiah }
 
         val expenseSlices = calculateExpenseSlices(filtered, categories)
-        val trendPoints = calculateTrendPoints(filtered, filter, customRange, referenceDay, categories)
-        val budgetSummaries = calculateBudgetSummaries(transactions, categories, budgets, referenceDay)
+        val essentialBreakdown = calculateEssentialBreakdown(filtered, categories)
+        val trendPoints = calculateTrendPoints(
+            filteredTransactions = filtered,
+            filter = effectiveCriteria.timeFilter,
+            customRange = effectiveCriteria.customRange,
+            referenceDay = referenceDay,
+            categories = categories
+        )
+        val budgetSourceTxs = if (effectiveCriteria.walletId.isNullOrBlank()) {
+            transactions
+        } else {
+            transactions.filter { it.accountId == effectiveCriteria.walletId }
+        }
+        val filteredBudgets = if (effectiveCriteria.categoryIds.isEmpty()) {
+            budgets
+        } else {
+            budgets.filter { it.categoryId in effectiveCriteria.categoryIds }
+        }
+        val budgetSummaries = calculateBudgetSummaries(
+            allTransactions = budgetSourceTxs,
+            categories = categories,
+            budgets = filteredBudgets,
+            referenceDay = referenceDay
+        )
         val goalSummaries = calculateGoalSummaries(
             goals = goals,
             contributions = goalContributions,
@@ -179,7 +335,11 @@ object FinanceCalculator {
             totalShoppingEstimated = totalShoppingEstimated,
             pendingConvertShoppingCount = pendingConvertCount,
             filteredTransactions = filtered,
-            periodLabel = formatPeriodLabel(filter, customRange, referenceDay),
+            periodLabel = formatPeriodLabel(
+                effectiveCriteria.timeFilter,
+                effectiveCriteria.customRange,
+                referenceDay
+            ),
             hasAnyDataInPeriod = filtered.isNotEmpty(),
             totalLoanReceipts = totalLoanReceipts,
             totalGoalTransfers = totalGoalTransfers,
@@ -187,7 +347,9 @@ object FinanceCalculator {
             totalReceivableDisbursements = totalReceivableDisbursements,
             totalReceivableInterest = totalReceivableInterest,
             totalZakatPaid = totalZakatPaid,
-            totalReconciliationAdjustmentNet = totalReconciliationNet
+            totalReconciliationAdjustmentNet = totalReconciliationNet,
+            essentialBreakdown = essentialBreakdown,
+            activeFilterCount = effectiveCriteria.activeExtraFilterCount
         )
     }
 
@@ -209,8 +371,8 @@ object FinanceCalculator {
                 val amount = txs.sumOf { it.amountRupiah }
                 val cat = categoryMap[catId]
                 CategoryExpenseSlice(
-                    categoryId = catId,
-                    categoryName = cat?.name ?: "Lainnya",
+                    categoryId = catId.ifBlank { UNCATEGORIZED_CATEGORY_FILTER_ID },
+                    categoryName = cat?.name ?: "Belum dikategorikan",
                     amountRupiah = amount,
                     percentage = (amount.toFloat() / totalExpense.toFloat()) * 100f,
                     colorHex = cat?.colorHex ?: 0xFF64748BL
@@ -739,10 +901,13 @@ object FinanceCalculator {
         filter: TimeFilter,
         customRange: DateRange,
         referenceDay: Long,
-        investmentTransactions: List<InvestmentTransaction> = emptyList()
+        investmentTransactions: List<InvestmentTransaction> = emptyList(),
+        walletIdFilter: String? = null
     ): List<TrendPoint> {
         if (basePoints.isEmpty()) return basePoints
-        val activeWallets = wallets.filter { !it.isArchived }
+        val activeWallets = wallets.filter { wallet ->
+            !wallet.isArchived && (walletIdFilter.isNullOrBlank() || wallet.id == walletIdFilter)
+        }
         val walletMap = activeWallets.associateBy { it.id }
 
         fun totalBalanceAtDay(targetDay: Long): Long {

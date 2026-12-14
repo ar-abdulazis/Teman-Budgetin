@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
@@ -89,6 +90,7 @@ fun LainnyaScreen(
     onOpenSyncCenter: () -> Unit = {},
     onOpenWallets: () -> Unit = {},
     onOpenModeAndSync: () -> Unit = onOpenSyncCenter,
+    onOpenGuide: () -> Unit = {},
     onSwitchToAuthScreen: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onSelectThemePreference: (ThemePreference) -> Unit,
@@ -303,6 +305,39 @@ fun LainnyaScreen(
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+
+                        SoftNeumorphicCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("menu_open_panduan"),
+                            cornerRadius = 14.dp,
+                            contentPadding = PaddingValues(14.dp),
+                            containerColor = finColors.sunkenSurface,
+                            onClick = onOpenGuide
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Column {
+                                        Text("Panduan Pengguna (Pemula)", style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            text = "Cara pakai dasbor, pokok vs nonpokok, filter, notifikasi & cadangan",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
+                            }
+                        }
 
                         SoftNeumorphicCard(
                             modifier = Modifier

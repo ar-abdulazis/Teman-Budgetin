@@ -5,6 +5,7 @@ import com.example.model.Account
 import com.example.model.AssetItem
 import com.example.model.BudgetItem
 import com.example.model.Category
+import com.example.model.CategoryClassification
 import com.example.model.CategoryIncomeRole
 import com.example.model.DebtItem
 import com.example.model.DebtKind
@@ -186,12 +187,16 @@ object SampleFinanceData {
     )
 
     val defaultCategories: List<Category> = listOf(
-        Category("cat_groceries", "Belanja Harian", TransactionType.EXPENSE, 0xFF0D9488L, "shopping_cart", isBuiltIn = true),
-        Category("cat_bills", "Tagihan & Listrik", TransactionType.EXPENSE, 0xFFD97706L, "bolt", isBuiltIn = true),
-        Category("cat_transport", "Transportasi", TransactionType.EXPENSE, 0xFF2563EBL, "directions_car", isBuiltIn = true),
-        Category("cat_education", "Pendidikan Anak", TransactionType.EXPENSE, 0xFF7C3AEDL, "school", isBuiltIn = true),
-        Category("cat_health", "Kesehatan", TransactionType.EXPENSE, 0xFFDC2626L, "medical_services", isBuiltIn = true),
-        Category("cat_dining", "Makan di Luar", TransactionType.EXPENSE, 0xFFEA580CL, "restaurant", isBuiltIn = true),
+        Category("cat_groceries", "Belanja Harian", TransactionType.EXPENSE, 0xFF0D9488L, "shopping_cart", isBuiltIn = true, classification = CategoryClassification.ESSENTIAL),
+        Category("cat_rice_staples", "Beras & Bahan Dapur", TransactionType.EXPENSE, 0xFF0F766EL, "shopping_cart", isBuiltIn = true, classification = CategoryClassification.ESSENTIAL),
+        Category("cat_protein_food", "Lauk & Pangan", TransactionType.EXPENSE, 0xFF15803DL, "restaurant", isBuiltIn = true, classification = CategoryClassification.ESSENTIAL),
+        Category("cat_bills", "Tagihan & Listrik", TransactionType.EXPENSE, 0xFFD97706L, "bolt", isBuiltIn = true, classification = CategoryClassification.ESSENTIAL),
+        Category("cat_water_pdam", "Air & PDAM", TransactionType.EXPENSE, 0xFF0284C7L, "bolt", isBuiltIn = true, classification = CategoryClassification.ESSENTIAL),
+        Category("cat_transport", "Transportasi", TransactionType.EXPENSE, 0xFF2563EBL, "directions_car", isBuiltIn = true, classification = CategoryClassification.ESSENTIAL),
+        Category("cat_education", "Pendidikan Anak", TransactionType.EXPENSE, 0xFF7C3AEDL, "school", isBuiltIn = true, classification = CategoryClassification.ESSENTIAL),
+        Category("cat_health", "Kesehatan", TransactionType.EXPENSE, 0xFFDC2626L, "medical_services", isBuiltIn = true, classification = CategoryClassification.ESSENTIAL),
+        Category("cat_dining", "Makan di Luar", TransactionType.EXPENSE, 0xFFEA580CL, "restaurant", isBuiltIn = true, classification = CategoryClassification.NON_ESSENTIAL),
+        Category("cat_snacks_fun", "Jajanan & Hiburan", TransactionType.EXPENSE, 0xFFD97706L, "local_cafe", isBuiltIn = true, classification = CategoryClassification.NON_ESSENTIAL),
         Category("cat_salary", "Gaji Utama", TransactionType.INCOME, 0xFF15803DL, "payments", isBuiltIn = true),
         Category("cat_side", "Usaha Sampingan", TransactionType.INCOME, 0xFF0F766EL, "storefront", isBuiltIn = true),
         Category("cat_bonus", "Tunjangan & Bonus", TransactionType.INCOME, 0xFF0284C7L, "card_giftcard", isBuiltIn = true),

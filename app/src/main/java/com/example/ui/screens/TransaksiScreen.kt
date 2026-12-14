@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Share
@@ -61,10 +64,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.calculation.DateUtils
+import com.example.calculation.FinanceCalculator
 import com.example.calculation.RupiahFormatter
 import com.example.calculation.TransactionResetHelper
 import com.example.data.SampleFinanceData
+import com.example.model.CategoryClassification
 import com.example.model.DateRange
+import com.example.model.EssentialFilter
 import com.example.model.FamilyGroup
 import com.example.model.RecurringDueProposal
 import com.example.model.ResetTransactionPreview
@@ -79,6 +85,7 @@ import com.example.ui.components.DataSourceModePill
 import com.example.ui.components.DateFilterChipsRow
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ListDateFilter
+import com.example.ui.components.QuickAddTransactionButtons
 import com.example.ui.components.RecurringApprovalBannerCard
 import com.example.ui.components.ScreenLoadingIndicator
 import com.example.ui.components.SearchInputField
@@ -87,6 +94,7 @@ import com.example.ui.components.SoftNeumorphicInset
 import com.example.ui.components.SyncStatusPill
 import com.example.ui.components.matchesDateFilter
 import com.example.ui.theme.LocalFinanceColors
+import com.example.ui.theme.TabularAmountSmall
 import com.example.viewmodel.MainUiState
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -98,7 +106,7 @@ fun TransaksiScreen(
     uiState: MainUiState,
     onSearchQueryChange: (String) -> Unit,
     onTypeFilterChange: (TransactionType?) -> Unit,
-    onAddTransactionClick: () -> Unit,
+    onAddTransactionClick: (TransactionType) -> Unit,
     onEditTransactionClick: (String) -> Unit,
     onDeleteTransaction: (String) -> Unit,
     onApproveRecurring: (RecurringDueProposal) -> Unit,
@@ -115,6 +123,11 @@ fun TransaksiScreen(
     onRetrySync: () -> Unit = {},
     onDismissCloudMessages: () -> Unit = {},
     onShareTransactionToFamily: ((FamilyGroup, Transaction) -> Unit)? = null,
+    onWalletFilterChange: (String?) -> Unit = {},
+    onCategoryFilterChange: (String?) -> Unit = {},
+    onEssentialFilterChange: (EssentialFilter) -> Unit = {},
+    onClearAllFilters: () -> Unit = {},
+    onAssignTransactionCategory: (txId: String, categoryId: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val finColors = LocalFinanceColors.current
@@ -132,6 +145,9 @@ fun TransaksiScreen(
         mutableStateOf(DateRange(uiState.referenceDay - 30L, uiState.referenceDay))
     }
     var showDateRangeDialog by remember { mutableStateOf(false) }
+    var showWalletPickerDialog by remember { mutableStateOf(false) }
+    var showCategoryPickerDialog by remember { mutableStateOf(false) }
+    var assigningCategoryForTx by remember { mutableStateOf<Transaction?>(null) }
 
     var pendingDeleteTx by remember { mutableStateOf<Transaction?>(null) }
     var pendingShareTx by remember { mutableStateOf<Transaction?>(null) }
@@ -143,6 +159,9 @@ fun TransaksiScreen(
         uiState.transactions,
         uiState.transactionSearchQuery,
         uiState.transactionTypeFilter,
+        uiState.transactionWalletIdFilter,
+        uiState.transactionCategoryIdFilter,
+        uiState.transactionEssentialFilter,
         dateFilter,
         customRange,
         uiState.referenceDay,
@@ -150,19 +169,257 @@ fun TransaksiScreen(
         accountMap
     ) {
         val q = uiState.transactionSearchQuery.trim().lowercase()
+        val walletFilter = uiState.transactionWalletIdFilter
+        val catFilter = uiState.transactionCategoryIdFilter
+        val essentialFilter = uiState.transactionEssentialFilter
         uiState.transactions
             .filter { tx ->
                 val matchesType = uiState.transactionTypeFilter == null || tx.type == uiState.transactionTypeFilter
-                val catName = categoryMap[tx.categoryId]?.name?.lowercase() ?: ""
+                val matchesWallet = walletFilter.isNullOrBlank() || tx.accountId == walletFilter
+                val matchesCat = when {
+                    catFilter.isNullOrBlank() -> true
+                    catFilter == FinanceCalculator.UNCATEGORIZED_CATEGORY_FILTER_ID ->
+                        FinanceCalculator.isUncategorizedTransaction(tx, categoryMap)
+                    else -> tx.categoryId == catFilter
+                }
+                val catObj = categoryMap[tx.categoryId]
+                val isStandardExpense = tx.type == TransactionType.EXPENSE &&
+                    tx.effectiveNature(categoryMap) == TransactionNature.STANDARD
+                val matchesEssential = when (essentialFilter) {
+                    EssentialFilter.ALL -> true
+                    EssentialFilter.ESSENTIAL ->
+                        isStandardExpense && catObj?.classification == CategoryClassification.ESSENTIAL
+                    EssentialFilter.NON_ESSENTIAL ->
+                        isStandardExpense && catObj?.classification == CategoryClassification.NON_ESSENTIAL
+                    EssentialFilter.UNSPECIFIED ->
+                        isStandardExpense && (catObj == null || catObj.classification == CategoryClassification.UNSPECIFIED)
+                }
+                val catName = catObj?.name?.lowercase() ?: "belum dikategorikan"
                 val accName = accountMap[tx.accountId]?.name?.lowercase() ?: ""
                 val matchesQuery = q.isEmpty() ||
                     tx.note.lowercase().contains(q) ||
                     catName.contains(q) ||
                     accName.contains(q)
                 val matchesDate = matchesDateFilter(tx.dateEpochDay, dateFilter, customRange, uiState.referenceDay)
-                matchesType && matchesQuery && matchesDate
+                matchesType && matchesWallet && matchesCat && matchesEssential && matchesQuery && matchesDate
             }
             .sortedByDescending { it.dateEpochDay }
+    }
+
+    val activeFilterCount = remember(
+        uiState.transactionSearchQuery,
+        uiState.transactionTypeFilter,
+        uiState.transactionWalletIdFilter,
+        uiState.transactionCategoryIdFilter,
+        uiState.transactionEssentialFilter,
+        dateFilter
+    ) {
+        var c = 0
+        if (uiState.transactionSearchQuery.isNotBlank()) c++
+        if (uiState.transactionTypeFilter != null) c++
+        if (!uiState.transactionWalletIdFilter.isNullOrBlank()) c++
+        if (!uiState.transactionCategoryIdFilter.isNullOrBlank()) c++
+        if (uiState.transactionEssentialFilter != EssentialFilter.ALL) c++
+        if (dateFilter != ListDateFilter.ALL) c++
+        c
+    }
+
+    val filteredIncomeTotal = remember(filteredList, categoryMap) {
+        filteredList.filter { it.type == TransactionType.INCOME && it.effectiveNature(categoryMap) == TransactionNature.STANDARD }
+            .sumOf { it.amountRupiah }
+    }
+    val filteredExpenseTotal = remember(filteredList, categoryMap) {
+        filteredList.filter { it.type == TransactionType.EXPENSE && it.effectiveNature(categoryMap) == TransactionNature.STANDARD }
+            .sumOf { it.amountRupiah }
+    }
+
+    if (showWalletPickerDialog) {
+        val activeWallets = uiState.wallets.filter { !it.isArchived }
+        AlertDialog(
+            onDismissRequest = { showWalletPickerDialog = false },
+            title = { Text("Filter Dompet") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SoftNeumorphicInset(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onWalletFilterChange(null)
+                                showWalletPickerDialog = false
+                            },
+                        cornerRadius = 12.dp,
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
+                        Text(
+                            text = if (uiState.transactionWalletIdFilter == null) "✓ Semua Dompet" else "Semua Dompet",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (uiState.transactionWalletIdFilter == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    activeWallets.forEach { w ->
+                        val selected = uiState.transactionWalletIdFilter == w.id
+                        SoftNeumorphicInset(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onWalletFilterChange(w.id)
+                                    showWalletPickerDialog = false
+                                },
+                            cornerRadius = 12.dp,
+                            contentPadding = PaddingValues(12.dp)
+                        ) {
+                            Text(
+                                text = if (selected) "✓ ${w.name} (${w.walletType.label})" else "${w.name} (${w.walletType.label})",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showWalletPickerDialog = false }) { Text("Tutup") }
+            }
+        )
+    }
+
+    if (showCategoryPickerDialog) {
+        val cats = remember(uiState.categories) {
+            uiState.categories.filter { !it.isArchived }.sortedBy { it.name }
+        }
+        AlertDialog(
+            onDismissRequest = { showCategoryPickerDialog = false },
+            title = { Text("Filter Kategori") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SoftNeumorphicInset(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onCategoryFilterChange(null)
+                                showCategoryPickerDialog = false
+                            },
+                        cornerRadius = 12.dp,
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
+                        Text(
+                            text = if (uiState.transactionCategoryIdFilter == null) "✓ Semua Kategori" else "Semua Kategori",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                    }
+                    SoftNeumorphicInset(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onCategoryFilterChange(FinanceCalculator.UNCATEGORIZED_CATEGORY_FILTER_ID)
+                                showCategoryPickerDialog = false
+                            }
+                            .testTag("tx_cat_filter_uncategorized"),
+                        cornerRadius = 12.dp,
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
+                        Text(
+                            text = if (uiState.transactionCategoryIdFilter == FinanceCalculator.UNCATEGORIZED_CATEGORY_FILTER_ID) {
+                                "✓ Belum dikategorikan"
+                            } else {
+                                "Belum dikategorikan"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = finColors.warning
+                        )
+                    }
+                    cats.forEach { cat ->
+                        val selected = uiState.transactionCategoryIdFilter == cat.id
+                        SoftNeumorphicInset(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onCategoryFilterChange(cat.id)
+                                    showCategoryPickerDialog = false
+                                },
+                            cornerRadius = 12.dp,
+                            contentPadding = PaddingValues(12.dp)
+                        ) {
+                            Text(
+                                text = if (selected) "✓ ${cat.name} (${cat.type.label})" else "${cat.name} (${cat.type.label})",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCategoryPickerDialog = false }) { Text("Tutup") }
+            }
+        )
+    }
+
+    assigningCategoryForTx?.let { targetTx ->
+        val matchingCategories = remember(uiState.categories, targetTx.type) {
+            uiState.categories
+                .filter { !it.isArchived && it.type == targetTx.type }
+                .sortedBy { it.name }
+        }
+        AlertDialog(
+            onDismissRequest = { assigningCategoryForTx = null },
+            title = { Text("Pilih Kategori Transaksi") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "${targetTx.note.ifBlank { "Transaksi" }} • ${RupiahFormatter.format(targetTx.amountRupiah)} (nominal & dompet tidak berubah).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    matchingCategories.forEach { cat ->
+                        SoftNeumorphicInset(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onAssignTransactionCategory(targetTx.id, cat.id)
+                                    assigningCategoryForTx = null
+                                }
+                                .testTag("pick_assign_cat_${cat.id}"),
+                            cornerRadius = 12.dp,
+                            contentPadding = PaddingValues(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(cat.name, style = MaterialTheme.typography.bodyMedium)
+                                if (cat.type == TransactionType.EXPENSE) {
+                                    Text(
+                                        text = cat.classification.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { assigningCategoryForTx = null }) { Text("Batal") }
+            }
+        )
     }
 
     if (showDateRangeDialog) {
@@ -495,7 +752,9 @@ fun TransaksiScreen(
                     }
 
                     Button(
-                        onClick = onAddTransactionClick,
+                        onClick = {
+                            onAddTransactionClick(uiState.transactionTypeFilter ?: TransactionType.EXPENSE)
+                        },
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -509,6 +768,15 @@ fun TransaksiScreen(
                         Text("Tambah", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 4.dp))
                     }
                 }
+            }
+
+            item {
+                QuickAddTransactionButtons(
+                    onAddIncome = { onAddTransactionClick(TransactionType.INCOME) },
+                    onAddExpense = { onAddTransactionClick(TransactionType.EXPENSE) },
+                    incomeTestTag = "btn_transaksi_add_income",
+                    expenseTestTag = "btn_transaksi_add_expense"
+                )
             }
 
             if (uiState.isLoading) {
@@ -665,6 +933,95 @@ fun TransaksiScreen(
             }
 
             item {
+                val activeWalletName = uiState.wallets.firstOrNull { it.id == uiState.transactionWalletIdFilter }?.name
+                val activeCatName = when (uiState.transactionCategoryIdFilter) {
+                    null -> null
+                    FinanceCalculator.UNCATEGORIZED_CATEGORY_FILTER_ID -> "Belum dikategorikan"
+                    else -> categoryMap[uiState.transactionCategoryIdFilter]?.name
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.FilterList, contentDescription = "Filter tambahan", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    TransaksiExtraFilterChip(
+                        label = activeWalletName ?: "Semua Dompet",
+                        selected = activeWalletName != null,
+                        testTag = "tx_filter_wallet_chip",
+                        onClick = { showWalletPickerDialog = true }
+                    )
+                    TransaksiExtraFilterChip(
+                        label = activeCatName ?: "Semua Kategori",
+                        selected = activeCatName != null,
+                        testTag = "tx_filter_category_chip",
+                        onClick = { showCategoryPickerDialog = true }
+                    )
+                    TransaksiExtraFilterChip(
+                        label = if (uiState.transactionEssentialFilter == EssentialFilter.ALL) "Pokok & Nonpokok" else uiState.transactionEssentialFilter.label,
+                        selected = uiState.transactionEssentialFilter != EssentialFilter.ALL,
+                        testTag = "tx_filter_essential_chip",
+                        onClick = {
+                            val next = when (uiState.transactionEssentialFilter) {
+                                EssentialFilter.ALL -> EssentialFilter.ESSENTIAL
+                                EssentialFilter.ESSENTIAL -> EssentialFilter.NON_ESSENTIAL
+                                EssentialFilter.NON_ESSENTIAL -> EssentialFilter.UNSPECIFIED
+                                EssentialFilter.UNSPECIFIED -> EssentialFilter.ALL
+                            }
+                            onEssentialFilterChange(next)
+                        }
+                    )
+                    if (activeFilterCount > 0) {
+                        TransaksiExtraFilterChip(
+                            label = "Hapus Filter ($activeFilterCount)",
+                            selected = true,
+                            testTag = "btn_clear_tx_filters",
+                            onClick = {
+                                dateFilter = ListDateFilter.ALL
+                                onClearAllFilters()
+                            }
+                        )
+                    }
+                }
+            }
+
+            item {
+                SoftNeumorphicInset(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("tx_filtered_totals_strip"),
+                    cornerRadius = 12.dp,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Masuk (${filteredList.size})", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(RupiahFormatter.formatCompact(filteredIncomeTotal), style = TabularAmountSmall, color = finColors.income)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Keluar", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(RupiahFormatter.formatCompact(filteredExpenseTotal), style = TabularAmountSmall, color = finColors.expense)
+                        }
+                        val netFiltered = filteredIncomeTotal - filteredExpenseTotal
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.End) {
+                            Text("Selisih", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = RupiahFormatter.formatCompact(netFiltered),
+                                style = TabularAmountSmall,
+                                color = if (netFiltered >= 0L) finColors.income else finColors.expense
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -763,6 +1120,7 @@ fun TransaksiScreen(
 
             if (filteredList.isEmpty()) {
                 item {
+                    val emptyActionType = uiState.transactionTypeFilter ?: TransactionType.INCOME
                     EmptyStateCard(
                         title = "Belum Ada Transaksi Cocok",
                         description = if (uiState.transactions.isEmpty()) {
@@ -770,8 +1128,12 @@ fun TransaksiScreen(
                         } else {
                             "Tidak ada transaksi yang cocok dengan pencarian, jenis, atau rentang tanggal."
                         },
-                        actionLabel = "Tambah Transaksi",
-                        onActionClick = onAddTransactionClick,
+                        actionLabel = when (uiState.transactionTypeFilter) {
+                            TransactionType.INCOME -> "Tambah Pemasukan"
+                            TransactionType.EXPENSE -> "Tambah Pengeluaran"
+                            null -> "Tambah Transaksi"
+                        },
+                        onActionClick = { onAddTransactionClick(emptyActionType) },
                         testTag = "transaksi_empty_state"
                     )
                 }
@@ -783,9 +1145,12 @@ fun TransaksiScreen(
                     val isIncome = tx.type == TransactionType.INCOME
                     val amountColor = if (isIncome) finColors.income else finColors.expense
                     val nature = tx.effectiveNature(categoryMap)
+                    val isUncategorized = FinanceCalculator.isUncategorizedTransaction(tx, categoryMap) &&
+                        !(tx.categoryId == "cat_debt_payment" && tx.type == TransactionType.INCOME)
                     val displayCatName = when {
                         tx.categoryId == "cat_debt_payment" && tx.type == TransactionType.INCOME -> "Pembayaran Piutang"
-                        else -> category?.name ?: "Kategori"
+                        isUncategorized -> "Belum dikategorikan"
+                        else -> category?.name ?: "Belum dikategorikan"
                     }
 
                     SoftNeumorphicCard(
@@ -813,10 +1178,24 @@ fun TransaksiScreen(
                                     Text(
                                         text = displayCatName,
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = if (isUncategorized) finColors.warning else MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    if (isUncategorized) {
+                                        Text(
+                                            text = "Pilih Kategori",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                                .clickable { assigningCategoryForTx = tx }
+                                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                                .testTag("btn_assign_category_${tx.id}")
+                                        )
+                                    }
                                     if (tx.isDemoData) {
                                         Text(
                                             text = "Demo",
@@ -945,3 +1324,37 @@ fun TransaksiScreen(
         }
     }
 }
+
+@Composable
+private fun TransaksiExtraFilterChip(
+    label: String,
+    selected: Boolean,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
+            .border(
+                width = 1.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+

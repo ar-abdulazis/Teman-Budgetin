@@ -138,6 +138,7 @@ fun DompetScreen(
     onAllocateLegacyTransaction: (txId: String, targetWalletId: String) -> Unit,
     onAllocateLegacyTransactionsBatch: (txIds: List<String>, targetWalletId: String) -> Unit,
     onDismissMessages: () -> Unit,
+    onSetDefaultWallet: (String?) -> Unit = {},
     initialSelectedWalletId: String? = null,
     initialOpenUnallocated: Boolean = false,
     modifier: Modifier = Modifier
@@ -241,6 +242,7 @@ fun DompetScreen(
         WalletDetailSheet(
             item = selectedWalletItem,
             reconciliationLogs = walletReconLogs,
+            isDefaultWallet = uiState.defaultWalletId == selectedWalletItem.wallet.id,
             canArchive = !selectedWalletItem.wallet.isArchived && activeWallets.size > 1,
             onDismiss = { selectedWalletId = null },
             onEdit = {
@@ -250,6 +252,10 @@ fun DompetScreen(
             },
             onReconcile = {
                 reconcilingWalletItem = selectedWalletItem
+            },
+            onToggleDefault = {
+                val id = selectedWalletItem.wallet.id
+                onSetDefaultWallet(if (uiState.defaultWalletId == id) null else id)
             },
             onToggleArchive = {
                 onToggleArchiveWallet(selectedWalletItem.wallet.id, !selectedWalletItem.wallet.isArchived)
@@ -481,6 +487,7 @@ fun DompetScreen(
                     items(activeWalletItems, key = { it.wallet.id }) { item ->
                         WalletSummaryCard(
                             item = item,
+                            isDefault = uiState.defaultWalletId == item.wallet.id,
                             onClick = { selectedWalletId = item.wallet.id }
                         )
                     }
@@ -544,6 +551,7 @@ fun DompetScreen(
 @Composable
 private fun WalletSummaryCard(
     item: WalletBalanceItem,
+    isDefault: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -620,6 +628,19 @@ private fun WalletSummaryCard(
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(finColors.sunkenSurface)
                                         .padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                            if (isDefault && !wallet.isArchived) {
+                                Text(
+                                    text = "Default",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer)
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                        .testTag("wallet_default_badge_${wallet.id}")
                                 )
                             }
                             if (wallet.isArchived) {
@@ -711,10 +732,12 @@ private fun WalletSummaryCard(
 private fun WalletDetailSheet(
     item: WalletBalanceItem,
     reconciliationLogs: List<com.example.model.WalletReconciliationLog>,
+    isDefaultWallet: Boolean,
     canArchive: Boolean,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
     onReconcile: () -> Unit,
+    onToggleDefault: () -> Unit,
     onToggleArchive: () -> Unit,
     onDeleteTransfer: (String) -> Unit
 ) {
@@ -750,6 +773,9 @@ private fun WalletDetailSheet(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         ArchiveStampBadge(label = wallet.walletType.label)
+                        if (isDefaultWallet && !wallet.isArchived) {
+                            ArchiveStampBadge(label = "Default", accentColor = MaterialTheme.colorScheme.primary)
+                        }
                         if (wallet.ownerName.isNotBlank()) {
                             ArchiveStampBadge(label = wallet.ownerName, accentColor = MaterialTheme.colorScheme.secondary)
                         }
@@ -824,6 +850,23 @@ private fun WalletDetailSheet(
             ) {
                 Icon(Icons.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(18.dp))
                 Text("Cocokkan Saldo Aktual", modifier = Modifier.padding(start = 6.dp))
+            }
+
+            if (!wallet.isArchived) {
+                OutlinedButton(
+                    onClick = onToggleDefault,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("btn_toggle_default_wallet")
+                ) {
+                    Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = if (isDefaultWallet) "Hapus Dompet Default" else "Jadikan Dompet Default",
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                }
             }
 
             Row(

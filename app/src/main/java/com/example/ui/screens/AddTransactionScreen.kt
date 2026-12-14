@@ -60,6 +60,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -112,6 +113,7 @@ fun AddTransactionScreen(
     categories: List<Category>,
     accounts: List<Account>,
     wallets: List<Wallet> = emptyList(),
+    defaultWalletId: String? = null,
     debts: List<DebtItem> = emptyList(),
     onOpenCategories: () -> Unit = {},
     onBack: () -> Unit,
@@ -129,7 +131,8 @@ fun AddTransactionScreen(
         createDebtFromLoan: Boolean,
         loanPartyName: String,
         loanDueDateEpochDay: Long?,
-        loanPriority: DebtPriority
+        loanPriority: DebtPriority,
+        clientTransactionId: String?
     ) -> Boolean,
     onDeleteTransaction: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -138,22 +141,35 @@ fun AddTransactionScreen(
     val prefersReducedMotion = rememberPrefersReducedMotion()
     val isEditMode = existingTransaction != null
     val todayEpochDay = remember { DateUtils.todayEpochDay() }
+    val sessionClientTransactionId = remember(existingTransaction?.id) {
+        existingTransaction?.id ?: "tx_${java.util.UUID.randomUUID().toString().take(8)}"
+    }
 
-    var selectedType by remember(existingTransaction, initialType) {
+    var selectedType by remember(existingTransaction?.id, initialType) {
         mutableStateOf(existingTransaction?.type ?: initialType)
     }
-    val filteredCategories = remember(selectedType, categories, existingTransaction) {
+    val filteredCategories = remember(selectedType, categories, existingTransaction?.categoryId) {
         categories.filter { cat ->
             cat.type == selectedType && (!cat.isArchived || cat.id == existingTransaction?.categoryId)
         }
     }
 
-    var selectedCategoryId by remember(existingTransaction, filteredCategories) {
+    var hasUserTouchedCategory by remember(existingTransaction?.id) { mutableStateOf(false) }
+    var selectedCategoryId by remember(existingTransaction?.id, initialType) {
+        val initType = existingTransaction?.type ?: initialType
+        val initialCats = categories.filter { cat ->
+            cat.type == initType && (!cat.isArchived || cat.id == existingTransaction?.categoryId)
+        }
         val initialCat = existingTransaction?.categoryId
-            ?.takeIf { id -> filteredCategories.any { it.id == id } }
-            ?: filteredCategories.firstOrNull()?.id
+            ?.takeIf { id -> initialCats.any { it.id == id } }
+            ?: initialCats.firstOrNull()?.id
             ?: ""
         mutableStateOf(initialCat)
+    }
+    LaunchedEffect(filteredCategories) {
+        if (!hasUserTouchedCategory && selectedCategoryId.isBlank() && filteredCategories.isNotEmpty()) {
+            selectedCategoryId = filteredCategories.first().id
+        }
     }
     val selectedCategory = remember(selectedCategoryId, categories) {
         categories.firstOrNull { it.id == selectedCategoryId }
@@ -161,7 +177,7 @@ fun AddTransactionScreen(
     val isLoanReceiptSelected = selectedType == TransactionType.INCOME &&
         (selectedCategoryId == "cat_loan_receipt" || selectedCategory?.incomeRole == CategoryIncomeRole.LOAN_RECEIPT)
 
-    val selectableAccounts = remember(wallets, accounts, existingTransaction) {
+    val selectableAccounts = remember(wallets, accounts, existingTransaction?.accountId) {
         if (wallets.isNotEmpty()) {
             wallets
                 .filter { !it.isArchived || it.id == existingTransaction?.accountId }
@@ -174,32 +190,47 @@ fun AddTransactionScreen(
         }
     }
 
-    var selectedAccountId by remember(existingTransaction, selectableAccounts) {
-        val initialAcc = existingTransaction?.accountId
-            ?.takeIf { id -> selectableAccounts.any { it.id == id } }
-            ?: selectableAccounts.firstOrNull()?.id
-            ?: ""
+    var hasUserTouchedWallet by remember(existingTransaction?.id) { mutableStateOf(false) }
+    var selectedAccountId by remember(existingTransaction?.id) {
+        val initialAcc = when {
+            existingTransaction != null &&
+                existingTransaction.isWalletAllocated &&
+                existingTransaction.accountId.isNotBlank() &&
+                existingTransaction.accountId != "unallocated" &&
+                selectableAccounts.any { it.id == existingTransaction.accountId } ->
+                existingTransaction.accountId
+            existingTransaction == null ->
+                defaultWalletId?.takeIf { id -> selectableAccounts.any { it.id == id } } ?: ""
+            else -> ""
+        }
         mutableStateOf(initialAcc)
     }
-    var amountText by remember(existingTransaction) {
+    LaunchedEffect(defaultWalletId, selectableAccounts) {
+        if (!isEditMode && !hasUserTouchedWallet && selectedAccountId.isBlank() && !defaultWalletId.isNullOrBlank()) {
+            if (selectableAccounts.any { it.id == defaultWalletId }) {
+                selectedAccountId = defaultWalletId
+            }
+        }
+    }
+    var amountText by remember(existingTransaction?.id) {
         mutableStateOf(existingTransaction?.amountRupiah?.toString() ?: "")
     }
-    var noteText by remember(existingTransaction) {
+    var noteText by remember(existingTransaction?.id) {
         mutableStateOf(existingTransaction?.note ?: "")
     }
-    var selectedEpochDay by remember(existingTransaction) {
+    var selectedEpochDay by remember(existingTransaction?.id) {
         mutableLongStateOf(existingTransaction?.dateEpochDay ?: todayEpochDay)
     }
-    var isRecurring by remember(existingTransaction) {
+    var isRecurring by remember(existingTransaction?.id) {
         mutableStateOf(existingTransaction?.isRecurring ?: false)
     }
-    var recurrenceFrequency by remember(existingTransaction) {
+    var recurrenceFrequency by remember(existingTransaction?.id) {
         mutableStateOf(existingTransaction?.recurrenceFrequency ?: RecurrenceFrequency.MONTHLY)
     }
 
     // Loan linking state (when Penerimaan pinjaman is chosen)
     val linkableDebts = remember(debts) { debts.filter { it.kind == DebtKind.DEBT } }
-    var loanLinkOption by remember(existingTransaction) {
+    var loanLinkOption by remember(existingTransaction?.id) {
         mutableStateOf(
             when {
                 existingTransaction?.linkedDebtId != null -> LoanLinkOption.LINK_EXISTING
@@ -208,18 +239,21 @@ fun AddTransactionScreen(
             }
         )
     }
-    var selectedLinkedDebtId by remember(existingTransaction, linkableDebts) {
+    var selectedLinkedDebtId by remember(existingTransaction?.id) {
         mutableStateOf(existingTransaction?.linkedDebtId ?: linkableDebts.firstOrNull()?.id)
     }
-    var loanPartyInput by remember { mutableStateOf("") }
-    var hasLoanDueDate by remember { mutableStateOf(true) }
-    var loanDueEpochDay by remember { mutableLongStateOf(todayEpochDay + 30L) }
+    var loanPartyInput by remember(existingTransaction?.id) { mutableStateOf("") }
+    var hasLoanDueDate by remember(existingTransaction?.id) { mutableStateOf(true) }
+    var loanDueEpochDay by remember(existingTransaction?.id) { mutableLongStateOf(todayEpochDay + 30L) }
     var showLoanDuePicker by remember { mutableStateOf(false) }
-    var loanPriority by remember { mutableStateOf(DebtPriority.MEDIUM) }
+    var loanPriority by remember(existingTransaction?.id) { mutableStateOf(DebtPriority.MEDIUM) }
 
     var showDatePicker by remember { mutableStateOf(false) }
-    var amountError by remember { mutableStateOf<String?>(null) }
-    var dateError by remember { mutableStateOf<String?>(null) }
+    var amountError by remember(existingTransaction?.id) { mutableStateOf<String?>(null) }
+    var dateError by remember(existingTransaction?.id) { mutableStateOf<String?>(null) }
+    var categoryError by remember(existingTransaction?.id) { mutableStateOf<String?>(null) }
+    var walletError by remember(existingTransaction?.id) { mutableStateOf<String?>(null) }
+    var isSubmitting by remember(existingTransaction?.id) { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val parsedAmount = amountText.filter { it.isDigit() }.toLongOrNull() ?: 0L
@@ -376,9 +410,19 @@ fun AddTransactionScreen(
                                             .clip(RoundedCornerShape(10.dp))
                                             .background(if (isSelected) activeBg else Color.Transparent)
                                             .clickable {
-                                                selectedType = type
-                                                selectedCategoryId = categories
-                                                    .firstOrNull { it.type == type && !it.isArchived }?.id ?: ""
+                                                if (selectedType != type) {
+                                                    selectedType = type
+                                                    val stillMatches = categories.any {
+                                                        it.id == selectedCategoryId &&
+                                                            it.type == type &&
+                                                            (!it.isArchived || it.id == existingTransaction?.categoryId)
+                                                    }
+                                                    if (!stillMatches) {
+                                                        selectedCategoryId = categories
+                                                            .firstOrNull { it.type == type && !it.isArchived }?.id ?: ""
+                                                    }
+                                                    categoryError = null
+                                                }
                                             }
                                             .testTag("tx_type_${type.name.lowercase()}"),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -467,7 +511,11 @@ fun AddTransactionScreen(
                                             color = if (isSelected) catColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
                                             shape = RoundedCornerShape(12.dp)
                                         )
-                                        .clickable { selectedCategoryId = category.id }
+                                        .clickable {
+                                            hasUserTouchedCategory = true
+                                            selectedCategoryId = category.id
+                                            categoryError = null
+                                        }
                                         .padding(horizontal = 12.dp, vertical = 10.dp)
                                         .testTag("category_chip_${category.id}"),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -482,6 +530,21 @@ fun AddTransactionScreen(
                                     )
                                 }
                             }
+                        }
+                        if (filteredCategories.isEmpty()) {
+                            Text(
+                                text = "Belum ada kategori aktif untuk ${selectedType.label.lowercase()}. Tambahkan kategori terlebih dahulu lewat Kelola Kategori.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (categoryError != null) {
+                            Text(
+                                text = categoryError!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = finColors.expense,
+                                modifier = Modifier.testTag("tx_category_error")
+                            )
                         }
                     }
                 }
@@ -640,10 +703,27 @@ fun AddTransactionScreen(
                                     color = finColors.warning
                                 )
                             }
+                        } else if (!isEditMode && selectedAccountId.isNotBlank() && selectedAccountId == defaultWalletId && !hasUserTouchedWallet) {
+                            Text(
+                                text = "Dipilih otomatis dari dompet default. Ketuk dompet lain jika ingin mengganti tujuan.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else if (selectedAccountId.isBlank()) {
+                            Text(
+                                text = if (selectedType == TransactionType.INCOME) {
+                                    "Pilih dompet tujuan tempat pemasukan ini disimpan (wajib dipilih)."
+                                } else {
+                                    "Pilih dompet sumber dana untuk transaksi ini (wajib dipilih)."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             selectableAccounts.forEach { account ->
                                 val isSelected = account.id == selectedAccountId
+                                val isDefaultChoice = !defaultWalletId.isNullOrBlank() && account.id == defaultWalletId
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -654,13 +734,21 @@ fun AddTransactionScreen(
                                             color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
                                             shape = RoundedCornerShape(14.dp)
                                         )
-                                        .clickable { selectedAccountId = account.id }
+                                        .clickable {
+                                            hasUserTouchedWallet = true
+                                            selectedAccountId = account.id
+                                            walletError = null
+                                        }
                                         .padding(horizontal = 14.dp, vertical = 12.dp)
                                         .testTag("account_option_${account.id}"),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
                                         Icon(
                                             imageVector = Icons.Outlined.AccountBalanceWallet,
                                             contentDescription = null,
@@ -669,7 +757,11 @@ fun AddTransactionScreen(
                                         )
                                         Column {
                                             Text(account.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                                            Text(account.typeLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(
+                                                text = if (isDefaultChoice) "${account.typeLabel} • Default" else account.typeLabel,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
                                     }
                                     if (isSelected) {
@@ -677,6 +769,14 @@ fun AddTransactionScreen(
                                     }
                                 }
                             }
+                        }
+                        if (walletError != null) {
+                            Text(
+                                text = walletError!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = finColors.expense,
+                                modifier = Modifier.testTag("tx_wallet_error")
+                            )
                         }
                     }
                 }
@@ -808,15 +908,25 @@ fun AddTransactionScreen(
                 // Save Button
                 Button(
                     onClick = {
-                        val validation = TransactionValidator.validate(
+                        if (isSubmitting) return@Button
+                        val currentCategory = filteredCategories.firstOrNull { it.id == selectedCategoryId }
+                        val validAccountIds = selectableAccounts.map { it.id }.toSet()
+                        val validation = TransactionValidator.validateComplete(
                             rawDigits = amountText.filter { it.isDigit() },
                             dateEpochDay = selectedEpochDay,
+                            selectedCategory = currentCategory,
+                            expectedType = selectedType,
+                            accountId = selectedAccountId,
+                            validAccountIds = validAccountIds,
                             todayEpochDay = todayEpochDay
                         )
                         amountError = validation.amountError
                         dateError = validation.dateError
+                        categoryError = validation.categoryError
+                        walletError = validation.walletError
 
-                        if (validation.isValid && selectedCategoryId.isNotEmpty() && selectedAccountId.isNotEmpty()) {
+                        if (validation.isValid) {
+                            isSubmitting = true
                             val saved = onSaveTransaction(
                                 existingTransaction?.id,
                                 selectedType,
@@ -831,11 +941,17 @@ fun AddTransactionScreen(
                                 isLoanReceiptSelected && loanLinkOption == LoanLinkOption.CREATE_NEW,
                                 loanPartyInput,
                                 if (hasLoanDueDate) loanDueEpochDay else null,
-                                loanPriority
+                                loanPriority,
+                                sessionClientTransactionId
                             )
-                            if (saved) onBack()
+                            if (saved) {
+                                onBack()
+                            } else {
+                                isSubmitting = false
+                            }
                         }
                     },
+                    enabled = !isSubmitting,
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -846,7 +962,15 @@ fun AddTransactionScreen(
                         .height(54.dp)
                         .testTag("btn_save_transaction")
                 ) {
-                    Text(if (isEditMode) "Simpan Perubahan" else "Simpan Transaksi", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = when {
+                            isSubmitting -> "Menyimpan..."
+                            isEditMode -> "Simpan Perubahan"
+                            else -> "Simpan Transaksi"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
 
                 if (isEditMode && onDeleteTransaction != null) {

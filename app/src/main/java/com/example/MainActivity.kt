@@ -78,6 +78,7 @@ import com.example.ui.components.LocalMergePromptDialog
 import com.example.ui.components.ProfileAvatarView
 import com.example.ui.components.SyncConflictResolutionDialog
 import com.example.ui.components.SyncStatusCenterSheet
+import com.example.notifications.SpendingNotificationManager
 import com.example.ui.screens.AddTransactionScreen
 import com.example.ui.screens.AnalisisScreen
 import com.example.ui.screens.AnggaranScreen
@@ -91,6 +92,7 @@ import com.example.ui.screens.KeluargaScreen
 import com.example.ui.screens.LainnyaScreen
 import com.example.ui.screens.LaporanScreen
 import com.example.ui.screens.ModeSinkronisasiScreen
+import com.example.ui.screens.PanduanScreen
 import com.example.ui.screens.ProfilScreen
 import com.example.ui.screens.TransaksiScreen
 import com.example.ui.screens.TujuanScreen
@@ -120,6 +122,7 @@ const val ROUTE_KATEGORI = "kategori"
 const val ROUTE_ASET = "aset"
 const val ROUTE_ZAKAT = "zakat"
 const val ROUTE_PROFIL = "profil"
+const val ROUTE_PANDUAN = "panduan"
 
 private data class MainNavTab(
     val route: String,
@@ -388,6 +391,7 @@ fun TemanBudgetinApp(
     onSwitchToAuthScreen: () -> Unit = {},
     onSignOut: () -> Unit
 ) {
+    val context = LocalContext.current
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
@@ -403,7 +407,27 @@ fun TemanBudgetinApp(
         routeNow == ROUTE_KATEGORI ||
         routeNow == ROUTE_ASET ||
         routeNow == ROUTE_ZAKAT ||
-        routeNow == ROUTE_PROFIL
+        routeNow == ROUTE_PROFIL ||
+        routeNow == ROUTE_PANDUAN
+
+    val appPreferences = remember(context) { AppPreferences(context.applicationContext) }
+    LaunchedEffect(
+        uiState.isLoading,
+        uiState.isDemoMode,
+        uiState.spendingAlerts,
+        uiState.userProfile.notificationsEnabled,
+        uiState.userProfile.notificationDigestFrequency
+    ) {
+        if (!uiState.isLoading && !uiState.isDemoMode) {
+            SpendingNotificationManager.maybeDispatchSpendingDigest(
+                context = context.applicationContext,
+                alerts = uiState.spendingAlerts,
+                profile = uiState.userProfile,
+                appPreferences = appPreferences,
+                referenceDay = uiState.referenceDay
+            )
+        }
+    }
 
     var activeConflictDialogItem by remember { mutableStateOf<SyncConflictItem?>(null) }
     var showSyncCenterSheet by remember { mutableStateOf(false) }
@@ -616,7 +640,18 @@ fun TemanBudgetinApp(
                                 openWallets(walletId = walletId, openUnallocated = openUnallocated)
                             },
                             onOpenModeAndSync = { navController.navigate(ROUTE_MODE_SINKRONISASI) },
-                            onOpenTransactions = { navigateToTab(ROUTE_TRANSAKSI) }
+                            onOpenTransactions = { navigateToTab(ROUTE_TRANSAKSI) },
+                            onOpenGuide = { navController.navigate(ROUTE_PANDUAN) },
+                            onDismissOnboarding = { viewModel.dismissOnboarding() },
+                            onSelectWalletFilter = { viewModel.setDashboardWalletFilter(it) },
+                            onToggleCategoryFilter = { viewModel.toggleDashboardCategoryFilter(it) },
+                            onSelectTypeFilter = { viewModel.setDashboardTypeFilter(it) },
+                            onSelectEssentialFilter = { viewModel.setDashboardEssentialFilter(it) },
+                            onClearDashboardFilters = { viewModel.clearDashboardFilters() },
+                            onReviewEssentialTransactions = { filter ->
+                                viewModel.setTransactionEssentialFilter(filter)
+                                navigateToTab(ROUTE_TRANSAKSI)
+                            }
                         )
                     }
 
@@ -625,7 +660,7 @@ fun TemanBudgetinApp(
                             uiState = uiState,
                             onSearchQueryChange = { viewModel.updateTransactionSearchQuery(it) },
                             onTypeFilterChange = { viewModel.selectTransactionTypeFilter(it) },
-                            onAddTransactionClick = { openAddTransaction(TransactionType.EXPENSE) },
+                            onAddTransactionClick = { type -> openAddTransaction(type) },
                             onEditTransactionClick = { txId ->
                                 val existing = viewModel.findTransactionById(txId)
                                 openAddTransaction(existing?.type ?: TransactionType.EXPENSE, txId)
@@ -644,6 +679,13 @@ fun TemanBudgetinApp(
                             onDismissCloudMessages = { viewModel.dismissCloudMessages() },
                             onShareTransactionToFamily = { family, tx ->
                                 viewModel.shareTransactionToFamily(family, tx)
+                            },
+                            onWalletFilterChange = { viewModel.setTransactionWalletFilter(it) },
+                            onCategoryFilterChange = { viewModel.setTransactionCategoryFilter(it) },
+                            onEssentialFilterChange = { viewModel.setTransactionEssentialFilter(it) },
+                            onClearAllFilters = { viewModel.clearTransactionFilters() },
+                            onAssignTransactionCategory = { txId, categoryId ->
+                                viewModel.assignTransactionCategory(txId, categoryId)
                             }
                         )
                     }
@@ -704,12 +746,28 @@ fun TemanBudgetinApp(
                             onOpenSyncCenter = { showSyncCenterSheet = true },
                             onOpenWallets = { openWallets() },
                             onOpenModeAndSync = { navController.navigate(ROUTE_MODE_SINKRONISASI) },
+                            onOpenGuide = { navController.navigate(ROUTE_PANDUAN) },
                             onSwitchToAuthScreen = onSwitchToAuthScreen,
                             onSignOut = onSignOut,
                             onSelectThemePreference = { viewModel.setThemePreference(it) },
                             onToggleDemoMode = { viewModel.setDemoMode(it) },
                             onResetDemoData = { viewModel.resetDemoData() },
                             onClearLocalData = { viewModel.clearLocalData() }
+                        )
+                    }
+
+                    composable(ROUTE_PANDUAN) {
+                        PanduanScreen(
+                            onBack = { navController.popBackStack() },
+                            onReopenOnboarding = {
+                                viewModel.reopenOnboarding()
+                                navController.popBackStack()
+                                navigateToTab(ROUTE_DASBOR)
+                            },
+                            onOpenBackup = {
+                                navController.popBackStack()
+                                navController.navigate(ROUTE_PROFIL)
+                            }
                         )
                     }
 
@@ -776,6 +834,7 @@ fun TemanBudgetinApp(
                                 viewModel.allocateLegacyTransactionsBatch(txIds, targetWalletId)
                             },
                             onDismissMessages = { viewModel.dismissCloudMessages() },
+                            onSetDefaultWallet = { walletId -> viewModel.setDefaultWallet(walletId) },
                             initialSelectedWalletId = walletIdArg,
                             initialOpenUnallocated = openUnallocatedArg
                         )
@@ -835,7 +894,19 @@ fun TemanBudgetinApp(
                             },
                             onOpenSyncCenter = { showSyncCenterSheet = true },
                             onRetrySync = { viewModel.manualSyncNow() },
-                            onDismissCloudMessages = { viewModel.dismissCloudMessages() }
+                            onDismissCloudMessages = { viewModel.dismissCloudMessages() },
+                            onUpdateExtendedNotifications = { enabled, dueDebt, recurring, digest, threshold, budgetAlert, nonEssentialAlert ->
+                                viewModel.setExtendedNotificationSettings(
+                                    notificationsEnabled = enabled,
+                                    dueDebtReminder = dueDebt,
+                                    recurringReminder = recurring,
+                                    digestFrequency = digest,
+                                    spendingThresholdRupiah = threshold,
+                                    budgetAlertEnabled = budgetAlert,
+                                    nonEssentialSurgeAlertEnabled = nonEssentialAlert
+                                )
+                            },
+                            onOpenTransaction = { tx -> openAddTransaction(tx.type, tx.id) }
                         )
                     }
 
@@ -843,10 +914,19 @@ fun TemanBudgetinApp(
                         KategoriScreen(
                             uiState = uiState,
                             onBack = { navController.popBackStack() },
-                            onSaveCategory = { existingId, name, type, colorHex, iconKey, incomeRole ->
-                                viewModel.saveCategory(existingId, name, type, colorHex, iconKey, incomeRole)
+                            onSaveCategory = { existingId, name, type, colorHex, iconKey, incomeRole, classification ->
+                                viewModel.saveCategory(
+                                    existingId = existingId,
+                                    name = name,
+                                    type = type,
+                                    colorHex = colorHex,
+                                    iconKey = iconKey,
+                                    incomeRole = incomeRole,
+                                    classification = classification
+                                )
                             },
                             onToggleArchive = { viewModel.toggleArchiveCategory(it) },
+                            onDeleteCategory = { viewModel.deleteCategory(it) },
                             onDismissCloudMessages = { viewModel.dismissCloudMessages() }
                         )
                     }
@@ -1038,10 +1118,11 @@ fun TemanBudgetinApp(
                             categories = uiState.categories,
                             accounts = uiState.accounts,
                             wallets = uiState.wallets,
+                            defaultWalletId = uiState.defaultWalletId,
                             debts = uiState.debtSummaries.map { it.debt },
                             onOpenCategories = { navController.navigate(ROUTE_KATEGORI) },
                             onBack = { navController.popBackStack() },
-                            onSaveTransaction = { existingId, type, amount, categoryId, accountId, dateEpochDay, note, isRecurring, freq, linkedDebtId, createDebtFromLoan, loanPartyName, loanDueDateEpochDay, loanPriority ->
+                            onSaveTransaction = { existingId, type, amount, categoryId, accountId, dateEpochDay, note, isRecurring, freq, linkedDebtId, createDebtFromLoan, loanPartyName, loanDueDateEpochDay, loanPriority, clientTransactionId ->
                                 viewModel.saveTransaction(
                                     existingId = existingId,
                                     type = type,
@@ -1056,7 +1137,8 @@ fun TemanBudgetinApp(
                                     createDebtFromLoan = createDebtFromLoan,
                                     loanPartyName = loanPartyName,
                                     loanDueDateEpochDay = loanDueDateEpochDay,
-                                    loanPriority = loanPriority
+                                    loanPriority = loanPriority,
+                                    clientTransactionId = clientTransactionId
                                 )
                             },
                             onDeleteTransaction = if (existingTx != null) {

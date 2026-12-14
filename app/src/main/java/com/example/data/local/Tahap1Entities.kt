@@ -1,9 +1,11 @@
 package com.example.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.model.AssetItem
 import com.example.model.Category
+import com.example.model.CategoryClassification
 import com.example.model.CategoryIncomeRole
 import com.example.model.DebtPriority
 import com.example.model.ResetLogItem
@@ -20,7 +22,9 @@ data class CategoryEntity(
     val iconKey: String,
     val isArchived: Boolean,
     val isBuiltIn: Boolean,
-    val incomeRole: String
+    val incomeRole: String,
+    @ColumnInfo(defaultValue = "UNSPECIFIED")
+    val classification: String = CategoryClassification.UNSPECIFIED.name
 ) {
     fun toDomain(): Category = Category(
         id = id,
@@ -31,7 +35,9 @@ data class CategoryEntity(
         isArchived = isArchived,
         isBuiltIn = isBuiltIn,
         incomeRole = runCatching { CategoryIncomeRole.valueOf(incomeRole) }
-            .getOrDefault(CategoryIncomeRole.REGULAR_INCOME)
+            .getOrDefault(CategoryIncomeRole.REGULAR_INCOME),
+        classification = runCatching { CategoryClassification.valueOf(classification) }
+            .getOrDefault(CategoryClassification.UNSPECIFIED)
     )
 
     companion object {
@@ -43,7 +49,8 @@ data class CategoryEntity(
             iconKey = item.iconKey,
             isArchived = item.isArchived,
             isBuiltIn = item.isBuiltIn,
-            incomeRole = item.incomeRole.name
+            incomeRole = item.incomeRole.name,
+            classification = item.classification.name
         )
     }
 }

@@ -249,7 +249,8 @@ class LocalRepositoryTest {
                 TemanBudgetinDatabase.MIGRATION_2_3,
                 TemanBudgetinDatabase.MIGRATION_3_4,
                 TemanBudgetinDatabase.MIGRATION_4_5,
-                TemanBudgetinDatabase.MIGRATION_5_6
+                TemanBudgetinDatabase.MIGRATION_5_6,
+                TemanBudgetinDatabase.MIGRATION_6_7
             )
             .allowMainThreadQueries()
             .build()
@@ -347,7 +348,8 @@ class LocalRepositoryTest {
             .addMigrations(
                 TemanBudgetinDatabase.MIGRATION_3_4,
                 TemanBudgetinDatabase.MIGRATION_4_5,
-                TemanBudgetinDatabase.MIGRATION_5_6
+                TemanBudgetinDatabase.MIGRATION_5_6,
+                TemanBudgetinDatabase.MIGRATION_6_7
             )
             .allowMainThreadQueries()
             .build()

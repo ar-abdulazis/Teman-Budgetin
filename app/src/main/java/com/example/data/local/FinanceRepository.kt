@@ -261,6 +261,20 @@ class FinanceRepository(
         categoryDao?.upsertCategory(CategoryEntity.fromDomain(category))
     }
 
+    suspend fun deleteCategory(categoryId: String): Boolean {
+        val builtInDefault = SampleFinanceData.defaultCategories.firstOrNull { it.id == categoryId }
+        if (builtInDefault?.isDeletionProtected == true) return false
+        val existing = categoryDao?.getCategoryByIdOnce(categoryId)?.toDomain()
+        if (existing?.isDeletionProtected == true) return false
+        categoryDao?.deleteCategoryById(categoryId)
+        return true
+    }
+
+    suspend fun assignTransactionCategory(txId: String, categoryId: String) {
+        if (txId.isBlank() || categoryId.isBlank()) return
+        transactionDao.updateTransactionCategory(txId, categoryId)
+    }
+
     suspend fun upsertTransactionMetadata(
         txId: String,
         nature: com.example.model.TransactionNature,

@@ -39,7 +39,7 @@ import java.util.UUID
 class FirestoreFinanceRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
-) {
+) : CloudFinanceGateway {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
@@ -111,7 +111,7 @@ class FirestoreFinanceRepository(
         val notificationsEnabled: Boolean = true
     )
 
-    fun observeUserProfile(uid: String): Flow<CloudUserProfileData?> {
+    override fun observeUserProfile(uid: String): Flow<CloudUserProfileData?> {
         if (uid.isBlank()) return emptyFlow()
         return flow {
             val currentUid = requireUserId()
@@ -136,7 +136,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun ensureUserProfile(displayName: String?, email: String?): Result<Unit> {
+    override suspend fun ensureUserProfile(displayName: String?, email: String?): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
             val uid = requireUserId()
@@ -172,7 +172,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun updateUserProfilePreferences(
+    override suspend fun updateUserProfilePreferences(
         displayName: String,
         email: String?,
         currencyCode: String,
@@ -217,7 +217,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun deleteAccountDocumentAndSubcollections(): Result<Unit> {
+    override suspend fun deleteAccountDocumentAndSubcollections(): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
             val uid = requireUserId()
@@ -235,7 +235,7 @@ class FirestoreFinanceRepository(
 
     // --- Private Per-UID Realtime Streams ---
 
-    fun observeTransactions(uid: String): Flow<List<Transaction>> {
+    override fun observeTransactions(uid: String): Flow<List<Transaction>> {
         if (uid.isBlank()) return emptyFlow()
         return flow {
             val currentUid = requireUserId()
@@ -253,7 +253,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    fun observeBudgets(uid: String): Flow<List<BudgetItem>> {
+    override fun observeBudgets(uid: String): Flow<List<BudgetItem>> {
         if (uid.isBlank()) return emptyFlow()
         return flow {
             val currentUid = requireUserId()
@@ -270,7 +270,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    fun observeDebts(uid: String): Flow<List<DebtItem>> {
+    override fun observeDebts(uid: String): Flow<List<DebtItem>> {
         if (uid.isBlank()) return emptyFlow()
         return flow {
             val currentUid = requireUserId()
@@ -287,7 +287,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    fun observeDebtPayments(uid: String): Flow<List<DebtPayment>> {
+    override fun observeDebtPayments(uid: String): Flow<List<DebtPayment>> {
         if (uid.isBlank()) return emptyFlow()
         return flow {
             val currentUid = requireUserId()
@@ -305,7 +305,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    fun observeGoals(uid: String): Flow<List<GoalItem>> {
+    override fun observeGoals(uid: String): Flow<List<GoalItem>> {
         if (uid.isBlank()) return emptyFlow()
         return flow {
             val currentUid = requireUserId()
@@ -322,7 +322,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    fun observeGoalContributions(uid: String): Flow<List<GoalContribution>> {
+    override fun observeGoalContributions(uid: String): Flow<List<GoalContribution>> {
         if (uid.isBlank()) return emptyFlow()
         return flow {
             val currentUid = requireUserId()
@@ -340,7 +340,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    fun observeShoppingItems(uid: String): Flow<List<ShoppingItem>> {
+    override fun observeShoppingItems(uid: String): Flow<List<ShoppingItem>> {
         if (uid.isBlank()) return emptyFlow()
         return flow {
             val currentUid = requireUserId()
@@ -359,7 +359,7 @@ class FirestoreFinanceRepository(
 
     // --- Private Per-UID Mutations ---
 
-    suspend fun upsertTransaction(transaction: Transaction): Result<Unit> {
+    override suspend fun upsertTransaction(transaction: Transaction): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/transactions"
         var opType = OperationType.CREATE
         return try {
@@ -370,12 +370,21 @@ class FirestoreFinanceRepository(
             require(transaction.dateEpochDay in 10957L..40000L) {
                 "Tanggal transaksi di luar rentang yang didukung."
             }
+            val safeCategory = transaction.categoryId.trim().take(64)
+            require(safeCategory.isNotEmpty()) {
+                "Kategori transaksi wajib dipilih."
+            }
+            val rawAccount = transaction.accountId.trim().take(64)
+            if (transaction.isWalletAllocated) {
+                require(rawAccount.isNotEmpty() && rawAccount != "unallocated") {
+                    "Dompet tujuan transaksi wajib dipilih."
+                }
+            }
+            val safeAccount = rawAccount.ifBlank { "unallocated" }
             val docId = sanitizeId(transaction.id, "tx")
             val docRef = db.collection("users").document(uid).collection("transactions").document(docId)
             docPath = docRef.path
 
-            val safeCategory = transaction.categoryId.trim().take(64).ifBlank { "cat_other" }
-            val safeAccount = transaction.accountId.trim().take(64).ifBlank { "acc_cash" }
             val safeNote = transaction.note.trim().take(240)
             val safeNextDue = transaction.nextDueEpochDay?.takeIf { it in 10957L..45000L }
 
@@ -434,7 +443,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun deleteTransaction(transactionId: String): Result<Unit> {
+    override suspend fun deleteTransaction(transactionId: String): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/transactions/$transactionId"
         return try {
             val uid = requireUserId()
@@ -451,7 +460,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun deleteTransactionsByIds(transactionIds: List<String>): Result<Unit> {
+    override suspend fun deleteTransactionsByIds(transactionIds: List<String>): Result<Unit> {
         if (transactionIds.isEmpty()) return Result.success(Unit)
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/transactions"
         return try {
@@ -474,7 +483,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun upsertTransactionsBatch(transactions: List<Transaction>): Result<Unit> {
+    override suspend fun upsertTransactionsBatch(transactions: List<Transaction>): Result<Unit> {
         if (transactions.isEmpty()) return Result.success(Unit)
         return try {
             for (tx in transactions) {
@@ -489,7 +498,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun upsertBudget(budget: BudgetItem): Result<Unit> {
+    override suspend fun upsertBudget(budget: BudgetItem): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/budgets"
         var opType = OperationType.CREATE
         return try {
@@ -532,7 +541,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun deleteBudget(budgetId: String): Result<Unit> {
+    override suspend fun deleteBudget(budgetId: String): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/budgets/$budgetId"
         return try {
             val uid = requireUserId()
@@ -548,7 +557,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun upsertDebt(debt: DebtItem): Result<Unit> {
+    override suspend fun upsertDebt(debt: DebtItem): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/debts"
         var opType = OperationType.CREATE
         return try {
@@ -603,7 +612,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun upsertDebtPayment(payment: DebtPayment): Result<Unit> {
+    override suspend fun upsertDebtPayment(payment: DebtPayment): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/debt_payments"
         return try {
             val uid = requireUserId()
@@ -631,7 +640,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun deleteDebt(debtId: String): Result<Unit> {
+    override suspend fun deleteDebt(debtId: String): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/debts/$debtId"
         return try {
             val uid = requireUserId()
@@ -654,7 +663,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun upsertGoal(goal: GoalItem): Result<Unit> {
+    override suspend fun upsertGoal(goal: GoalItem): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/goals"
         var opType = OperationType.CREATE
         return try {
@@ -704,7 +713,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun upsertGoalContribution(contribution: GoalContribution): Result<Unit> {
+    override suspend fun upsertGoalContribution(contribution: GoalContribution): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/goal_contributions"
         return try {
             val uid = requireUserId()
@@ -733,7 +742,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun deleteGoal(goalId: String): Result<Unit> {
+    override suspend fun deleteGoal(goalId: String): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/goals/$goalId"
         return try {
             val uid = requireUserId()
@@ -756,7 +765,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun upsertShoppingItem(item: ShoppingItem): Result<Unit> {
+    override suspend fun upsertShoppingItem(item: ShoppingItem): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/shopping_items"
         var opType = OperationType.CREATE
         return try {
@@ -814,7 +823,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun deleteShoppingItem(itemId: String): Result<Unit> {
+    override suspend fun deleteShoppingItem(itemId: String): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/shopping_items/$itemId"
         return try {
             val uid = requireUserId()
@@ -830,7 +839,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun clearAllUserData(): Result<Unit> {
+    override suspend fun clearAllUserData(): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
             val uid = requireUserId()
@@ -866,7 +875,7 @@ class FirestoreFinanceRepository(
 
     // --- Shared Family Streams & Explicit Collaboration (Separated from Private Data) ---
 
-    fun observeFamilies(uid: String): Flow<List<FamilyGroup>> {
+    override fun observeFamilies(uid: String): Flow<List<FamilyGroup>> {
         if (uid.isBlank()) return emptyFlow()
         return flow {
             val currentUid = requireUserId()
@@ -884,7 +893,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    fun observeIncomingInvitations(uid: String, email: String?): Flow<List<FamilyInvitation>> {
+    override fun observeIncomingInvitations(uid: String, email: String?): Flow<List<FamilyInvitation>> {
         val currentUser = auth.currentUser
         val normalizedEmail = email?.trim()?.lowercase()
         if (uid.isBlank() || normalizedEmail.isNullOrBlank() || currentUser?.isEmailVerified != true) {
@@ -906,7 +915,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    fun observeSentInvitations(uid: String): Flow<List<FamilyInvitation>> {
+    override fun observeSentInvitations(uid: String): Flow<List<FamilyInvitation>> {
         if (uid.isBlank()) return emptyFlow()
         return flow {
             val currentUid = requireUserId()
@@ -924,7 +933,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    fun observeSharedRecords(familyId: String, uid: String): Flow<List<SharedFamilyRecord>> {
+    override fun observeSharedRecords(familyId: String, uid: String): Flow<List<SharedFamilyRecord>> {
         if (familyId.isBlank() || uid.isBlank()) return flow { emit(emptyList()) }
         return flow {
             val currentUid = requireUserId()
@@ -943,7 +952,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun createFamily(name: String, ownerDisplayName: String): Result<String> {
+    override suspend fun createFamily(name: String, ownerDisplayName: String): Result<String> {
         var docPath = "families"
         return try {
             val uid = requireUserId()
@@ -970,7 +979,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun sendFamilyInvitation(
+    override suspend fun sendFamilyInvitation(
         family: FamilyGroup,
         inviteeEmail: String,
         inviterDisplayName: String
@@ -1010,7 +1019,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun acceptInvitation(
+    override suspend fun acceptInvitation(
         invitation: FamilyInvitation,
         memberDisplayName: String
     ): Result<Unit> {
@@ -1049,7 +1058,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun declineInvitation(invitationId: String): Result<Unit> {
+    override suspend fun declineInvitation(invitationId: String): Result<Unit> {
         var docPath = "family_invitations/$invitationId"
         return try {
             val uid = requireUserId()
@@ -1071,7 +1080,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun revokeMemberAccess(
+    override suspend fun revokeMemberAccess(
         family: FamilyGroup,
         targetUid: String,
         relatedInvitationId: String?,
@@ -1129,7 +1138,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun revokePendingInvitation(invitationId: String): Result<Unit> {
+    override suspend fun revokePendingInvitation(invitationId: String): Result<Unit> {
         var docPath = "family_invitations/$invitationId"
         return try {
             requireUserId()
@@ -1150,7 +1159,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun leaveFamily(
+    override suspend fun leaveFamily(
         family: FamilyGroup,
         sharedRecordIds: List<String>
     ): Result<Unit> {
@@ -1198,7 +1207,7 @@ class FirestoreFinanceRepository(
      * Explicit opt-in share of a single selected transaction to an accepted family group.
      * Debts, assets, and private transactions are NEVER shared automatically.
      */
-    suspend fun shareTransactionToFamily(
+    override suspend fun shareTransactionToFamily(
         family: FamilyGroup,
         transaction: Transaction,
         categoryName: String,
@@ -1238,7 +1247,7 @@ class FirestoreFinanceRepository(
         }
     }
 
-    suspend fun deleteSharedRecord(familyId: String, recordId: String): Result<Unit> {
+    override suspend fun deleteSharedRecord(familyId: String, recordId: String): Result<Unit> {
         var docPath = "families/$familyId/shared_records/$recordId"
         return try {
             requireUserId()
@@ -1276,7 +1285,10 @@ class FirestoreFinanceRepository(
             isRecurring = (data["recurring"] as? Boolean) ?: false,
             recurrenceFrequency = freq,
             nextDueEpochDay = (data["nextDueEpochDay"] as? Number)?.toLong(),
-            isDemoData = false
+            isDemoData = false,
+            isWalletAllocated = ((data["accountId"] as? String).orEmpty().let {
+                it.isNotBlank() && it != "unallocated"
+            })
         )
     }
 
