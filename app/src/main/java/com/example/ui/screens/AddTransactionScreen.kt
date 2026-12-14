@@ -89,6 +89,9 @@ import com.example.model.RecurrenceFrequency
 import com.example.model.Transaction
 import com.example.model.TransactionType
 import com.example.model.Wallet
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import com.example.model.WalletBalanceItem
 import com.example.ui.components.CategoryVectorIcon
 import com.example.ui.components.DataSourceModePill
 import com.example.ui.components.SoftNeumorphicCard
@@ -113,7 +116,10 @@ fun AddTransactionScreen(
     categories: List<Category>,
     accounts: List<Account>,
     wallets: List<Wallet> = emptyList(),
+    walletBalances: List<WalletBalanceItem> = emptyList(),
     defaultWalletId: String? = null,
+    selectedAlternativeWalletEvent: Pair<Long, String>? = null,
+    focusAmountInputNonce: Long = 0L,
     debts: List<DebtItem> = emptyList(),
     onOpenCategories: () -> Unit = {},
     onBack: () -> Unit,
@@ -212,6 +218,7 @@ fun AddTransactionScreen(
             }
         }
     }
+    val amountFocusRequester = remember { FocusRequester() }
     var amountText by remember(existingTransaction?.id) {
         mutableStateOf(existingTransaction?.amountRupiah?.toString() ?: "")
     }
@@ -255,6 +262,20 @@ fun AddTransactionScreen(
     var walletError by remember(existingTransaction?.id) { mutableStateOf<String?>(null) }
     var isSubmitting by remember(existingTransaction?.id) { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selectedAlternativeWalletEvent) {
+        val altId = selectedAlternativeWalletEvent?.second
+        if (!altId.isNullOrBlank() && selectableAccounts.any { it.id == altId }) {
+            hasUserTouchedWallet = true
+            selectedAccountId = altId
+            walletError = null
+        }
+    }
+    LaunchedEffect(focusAmountInputNonce) {
+        if (focusAmountInputNonce > 0L) {
+            runCatching { amountFocusRequester.requestFocus() }
+        }
+    }
 
     val parsedAmount = amountText.filter { it.isDigit() }.toLongOrNull() ?: 0L
 
@@ -458,7 +479,10 @@ fun AddTransactionScreen(
                                 amountText = digits
                                 amountError = if (digits.isNotEmpty()) TransactionValidator.validateAmount(digits) else null
                             },
-                            modifier = Modifier.fillMaxWidth().testTag("input_amount_rupiah"),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(amountFocusRequester)
+                                .testTag("input_amount_rupiah"),
                             prefix = { Text("Rp ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
                             placeholder = { Text("Contoh: 150000") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -724,6 +748,7 @@ fun AddTransactionScreen(
                             selectableAccounts.forEach { account ->
                                 val isSelected = account.id == selectedAccountId
                                 val isDefaultChoice = !defaultWalletId.isNullOrBlank() && account.id == defaultWalletId
+                                val balanceItem = walletBalances.firstOrNull { it.wallet.id == account.id }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -757,10 +782,19 @@ fun AddTransactionScreen(
                                         )
                                         Column {
                                             Text(account.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                                            val subtitleText = buildString {
+                                                append(if (isDefaultChoice) "${account.typeLabel} • Default" else account.typeLabel)
+                                                if (balanceItem != null) {
+                                                    append(" • Saldo: ${RupiahFormatter.format(balanceItem.spendableBalanceRupiah)}")
+                                                    if (balanceItem.needsBalanceReview) {
+                                                        append(" • Perlu ditinjau")
+                                                    }
+                                                }
+                                            }
                                             Text(
-                                                text = if (isDefaultChoice) "${account.typeLabel} • Default" else account.typeLabel,
+                                                text = subtitleText,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = if (balanceItem?.needsBalanceReview == true) finColors.expense else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }

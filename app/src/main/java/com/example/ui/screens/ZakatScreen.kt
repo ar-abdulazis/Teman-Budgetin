@@ -146,6 +146,13 @@ fun ZakatScreen(
     var showPayDatePicker by remember { mutableStateOf(false) }
     var payError by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(uiState.selectedAlternativeWalletEvent) {
+        val altId = uiState.selectedAlternativeWalletEvent?.second
+        if (!altId.isNullOrBlank() && activeWalletItems.any { it.wallet.id == altId } && showPayDialog) {
+            payWalletId = altId
+        }
+    }
+
     if (showPayDatePicker) {
         val pickerState = rememberDatePickerState(initialSelectedDateMillis = DateUtils.epochDayToUtcMillis(payDateEpochDay))
         DatePickerDialog(
@@ -208,7 +215,7 @@ fun ZakatScreen(
                                     color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = RupiahFormatter.formatCompact(wItem.currentBalanceRupiah),
+                                    text = RupiahFormatter.formatCompact(wItem.spendableBalanceRupiah),
                                     style = TabularAmountSmall,
                                     color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                                 )
@@ -244,8 +251,10 @@ fun ZakatScreen(
                         } else if (payWalletId.isBlank()) {
                             payError = "Pilih dompet sumber terlebih dahulu."
                         } else {
-                            onRecordZakatPayment(amt, payWalletId, payDateEpochDay, payNoteInput)
-                            showPayDialog = false
+                            val ok = onRecordZakatPayment(amt, payWalletId, payDateEpochDay, payNoteInput)
+                            if (ok) {
+                                showPayDialog = false
+                            }
                         }
                     },
                     modifier = Modifier.testTag("btn_confirm_zakat_payment")

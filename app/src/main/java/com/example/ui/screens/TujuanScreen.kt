@@ -106,10 +106,11 @@ fun TujuanScreen(
         initialCollectedRupiah: Long,
         targetDateEpochDay: Long?
     ) -> Unit,
-    onAddContribution: (goalId: String, amountRupiah: Long, note: String, sourceAccountId: String?) -> Unit,
+    onAddContribution: (goalId: String, amountRupiah: Long, note: String, sourceAccountId: String?) -> Boolean,
     onDeleteGoal: (goalId: String) -> Unit,
     onAddGoalAllocation: (goalId: String, walletId: String, amountRupiah: Long, note: String) -> Boolean = { _, _, _, _ -> false },
     onDeleteGoalAllocation: (allocationId: String) -> Unit = {},
+    onToggleGoalAllocationLock: (allocationId: String, locked: Boolean) -> Unit = { _, _ -> },
     onRecordGoalRealTransfer: (
         goalId: String,
         fromWalletId: String,
@@ -193,6 +194,16 @@ fun TujuanScreen(
         mutableStateOf(expenseCategories.firstOrNull()?.id ?: "cat_groceries")
     }
     var contribError by remember { mutableStateOf<String?>(null) }
+
+    androidx.compose.runtime.LaunchedEffect(uiState.selectedAlternativeWalletEvent) {
+        val altId = uiState.selectedAlternativeWalletEvent?.second
+        if (!altId.isNullOrBlank() && activeWalletItems.any { it.wallet.id == altId } && fundActionGoal != null) {
+            selectedWalletId = altId
+            if (fundActionMode == 1 && transferToWalletId == altId) {
+                transferToWalletId = activeWalletItems.firstOrNull { it.wallet.id != altId }?.wallet?.id ?: ""
+            }
+        }
+    }
 
     var pendingDeleteGoal by remember { mutableStateOf<GoalSummaryItem?>(null) }
 
@@ -923,6 +934,7 @@ fun TujuanScreen(
                                         Text("Daftar Alokasi Virtual (${goalAllocs.size}):", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                         goalAllocs.take(3).forEach { alloc ->
                                             val wName = uiState.wallets.firstOrNull { it.id == alloc.walletId }?.name ?: "Dompet"
+                                            val isLocked = alloc.id in uiState.lockedGoalAllocationIds || alloc.isLockedFromSpending
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -933,6 +945,18 @@ fun TujuanScreen(
                                                     style = MaterialTheme.typography.labelSmall,
                                                     modifier = Modifier.weight(1f)
                                                 )
+                                                TextButton(
+                                                    onClick = { onToggleGoalAllocationLock(alloc.id, !isLocked) },
+                                                    modifier = Modifier
+                                                        .heightIn(min = 48.dp)
+                                                        .testTag("btn_toggle_alloc_lock_${alloc.id}")
+                                                ) {
+                                                    Text(
+                                                        text = if (isLocked) "Terkunci" else "Virtual",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (isLocked) finColors.warning else finColors.info
+                                                    )
+                                                }
                                                 IconButton(
                                                     onClick = { onDeleteGoalAllocation(alloc.id) },
                                                     modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)

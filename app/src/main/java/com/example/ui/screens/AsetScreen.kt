@@ -189,6 +189,13 @@ fun AsetScreen(
     var showCashflowDatePicker by remember { mutableStateOf(false) }
     var cashflowError by remember { mutableStateOf<String?>(null) }
 
+    androidx.compose.runtime.LaunchedEffect(uiState.selectedAlternativeWalletEvent) {
+        val altId = uiState.selectedAlternativeWalletEvent?.second
+        if (!altId.isNullOrBlank() && activeWalletItems.any { it.wallet.id == altId } && cashflowTargetInv != null) {
+            cashflowWalletId = altId
+        }
+    }
+
     var valuationTargetInv by remember { mutableStateOf<InvestmentAccountSummary?>(null) }
     var valuationAmountInput by remember { mutableStateOf("") }
     var valuationDateEpochDay by remember { mutableLongStateOf(uiState.referenceDay) }
@@ -654,7 +661,7 @@ fun AsetScreen(
                                     color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = RupiahFormatter.formatCompact(wItem.currentBalanceRupiah),
+                                    text = RupiahFormatter.formatCompact(wItem.spendableBalanceRupiah),
                                     style = TabularAmountSmall,
                                     color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                                 )
@@ -689,7 +696,7 @@ fun AsetScreen(
                         } else if (cashflowWalletId.isBlank()) {
                             cashflowError = "Pilih dompet terlebih dahulu."
                         } else {
-                            onRecordInvestmentTransaction(
+                            val ok = onRecordInvestmentTransaction(
                                 target.account.id,
                                 cashflowWalletId,
                                 cashflowKind,
@@ -698,7 +705,9 @@ fun AsetScreen(
                                 cashflowDateEpochDay,
                                 cashflowNoteInput
                             )
-                            cashflowTargetInv = null
+                            if (ok) {
+                                cashflowTargetInv = null
+                            }
                         }
                     },
                     modifier = Modifier.testTag("btn_confirm_inv_cashflow")

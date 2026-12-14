@@ -74,6 +74,7 @@ import com.example.data.remote.signOut
 import com.example.model.SyncConflictItem
 import com.example.model.ThemePreference
 import com.example.model.TransactionType
+import com.example.ui.components.InsufficientFundsDialog
 import com.example.ui.components.LocalMergePromptDialog
 import com.example.ui.components.ProfileAvatarView
 import com.example.ui.components.SyncConflictResolutionDialog
@@ -500,14 +501,40 @@ fun TemanBudgetinApp(
         navController.navigate(route)
     }
 
-    fun openWallets(walletId: String? = null, openUnallocated: Boolean = false) {
+    fun openWallets(
+        walletId: String? = null,
+        openUnallocated: Boolean = false,
+        transferToWalletId: String? = null
+    ) {
         val route = buildString {
             append("$ROUTE_DOMPET?openUnallocated=$openUnallocated")
             if (!walletId.isNullOrBlank()) {
                 append("&walletId=$walletId")
             }
+            if (!transferToWalletId.isNullOrBlank()) {
+                append("&transferToWalletId=$transferToWalletId")
+            }
         }
         navController.navigate(route)
+    }
+
+    uiState.insufficientFundsPrompt?.let { promptDetails ->
+        InsufficientFundsDialog(
+            details = promptDetails,
+            onDismiss = { viewModel.dismissInsufficientFundsPrompt() },
+            onSelectAlternativeWallet = { altWalletId ->
+                viewModel.selectAlternativeWalletForForm(altWalletId)
+            },
+            onTransferFunds = { targetWalletId ->
+                viewModel.requestFundTransferToWallet(targetWalletId)
+                openWallets(transferToWalletId = targetWalletId)
+            },
+            onEditAmount = { viewModel.requestEditAmountFromInsufficientFunds() },
+            onOpenSyncCenter = {
+                viewModel.dismissInsufficientFundsPrompt()
+                showSyncCenterSheet = true
+            }
+        )
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -719,6 +746,9 @@ fun TemanBudgetinApp(
                             onDeleteGoalAllocation = { allocId ->
                                 viewModel.deleteGoalAllocation(allocId)
                             },
+                            onToggleGoalAllocationLock = { allocId, locked ->
+                                viewModel.toggleGoalAllocationLock(allocId, locked)
+                            },
                             onRecordGoalRealTransfer = { goalId, fromId, toId, amt, dateDay, fee, note ->
                                 viewModel.recordGoalRealTransfer(goalId, fromId, toId, amt, dateDay, fee, note)
                             },
@@ -772,7 +802,7 @@ fun TemanBudgetinApp(
                     }
 
                     composable(
-                        route = "$ROUTE_DOMPET?walletId={walletId}&openUnallocated={openUnallocated}",
+                        route = "$ROUTE_DOMPET?walletId={walletId}&openUnallocated={openUnallocated}&transferToWalletId={transferToWalletId}",
                         arguments = listOf(
                             navArgument("walletId") {
                                 type = NavType.StringType
@@ -782,11 +812,17 @@ fun TemanBudgetinApp(
                             navArgument("openUnallocated") {
                                 type = NavType.BoolType
                                 defaultValue = false
+                            },
+                            navArgument("transferToWalletId") {
+                                type = NavType.StringType
+                                nullable = true
+                                defaultValue = null
                             }
                         )
                     ) { backStackEntry ->
                         val walletIdArg = backStackEntry.arguments?.getString("walletId")
                         val openUnallocatedArg = backStackEntry.arguments?.getBoolean("openUnallocated") ?: false
+                        val transferToWalletIdArg = backStackEntry.arguments?.getString("transferToWalletId")
                         DompetScreen(
                             uiState = uiState,
                             onBack = { navController.popBackStack() },
@@ -836,7 +872,9 @@ fun TemanBudgetinApp(
                             onDismissMessages = { viewModel.dismissCloudMessages() },
                             onSetDefaultWallet = { walletId -> viewModel.setDefaultWallet(walletId) },
                             initialSelectedWalletId = walletIdArg,
-                            initialOpenUnallocated = openUnallocatedArg
+                            initialOpenUnallocated = openUnallocatedArg,
+                            initialTransferToWalletId = transferToWalletIdArg,
+                            onConsumeTransferPrefill = { viewModel.consumePendingWalletTransferToId() }
                         )
                     }
 
@@ -1118,7 +1156,10 @@ fun TemanBudgetinApp(
                             categories = uiState.categories,
                             accounts = uiState.accounts,
                             wallets = uiState.wallets,
+                            walletBalances = uiState.walletBalances,
                             defaultWalletId = uiState.defaultWalletId,
+                            selectedAlternativeWalletEvent = uiState.selectedAlternativeWalletEvent,
+                            focusAmountInputNonce = uiState.focusAmountInputNonce,
                             debts = uiState.debtSummaries.map { it.debt },
                             onOpenCategories = { navController.navigate(ROUTE_KATEGORI) },
                             onBack = { navController.popBackStack() },

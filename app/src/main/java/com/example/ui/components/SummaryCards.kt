@@ -1002,6 +1002,15 @@ fun WalletCardsCarouselSection(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (item.needsBalanceReview) {
+                            Text(
+                                text = "Perlu ditinjau",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = finColors.warning,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.testTag("wallet_review_badge_${wallet.id}")
+                            )
+                        }
                     }
                 }
             }

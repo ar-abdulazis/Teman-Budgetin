@@ -8,10 +8,12 @@ import com.example.backup.BackupSnapshotData
 import com.example.calculation.DateUtils
 import com.example.calculation.DebtRecommendationCalculator
 import com.example.calculation.FinanceCalculator
+import com.example.calculation.OutgoingBalanceCheckResult
 import com.example.calculation.ReportBuilder
 import com.example.calculation.RuleAnalysisCalculator
 import com.example.calculation.TransactionResetHelper
 import com.example.calculation.TransactionValidator
+import com.example.calculation.WalletBalanceValidator
 import com.example.calculation.ZakatCalculator
 import com.example.data.SampleFinanceData
 import com.example.data.local.AppPreferences
@@ -57,6 +59,7 @@ import com.example.model.GoalContribution
 import com.example.model.GoalItem
 import com.example.model.GoalSummaryItem
 import com.example.model.GoalUsage
+import com.example.model.InsufficientFundsDetails
 import com.example.model.InvestmentAccount
 import com.example.model.InvestmentAccountSummary
 import com.example.model.InvestmentTransaction
@@ -87,6 +90,7 @@ import com.example.notifications.SpendingNotificationManager
 import com.example.model.UnallocatedSummary
 import com.example.model.UserProfileState
 import com.example.model.Wallet
+import com.example.model.WalletBalanceBlockReason
 import com.example.model.WalletBalanceItem
 import com.example.model.WalletReconciliationLog
 import com.example.model.WalletTransfer
@@ -234,7 +238,13 @@ data class MainUiState(
     val investmentAccounts: List<InvestmentAccount> = emptyList(),
     val investmentTransactions: List<InvestmentTransaction> = emptyList(),
     val investmentValuations: List<InvestmentValuation> = emptyList(),
-    val investmentSummaries: List<InvestmentAccountSummary> = emptyList()
+    val investmentSummaries: List<InvestmentAccountSummary> = emptyList(),
+    val lockedGoalAllocationIds: Set<String> = emptySet(),
+    val insufficientFundsPrompt: InsufficientFundsDetails? = null,
+    val hasBalanceSyncConflict: Boolean = false,
+    val pendingWalletTransferToId: String? = null,
+    val selectedAlternativeWalletEvent: Pair<Long, String>? = null,
+    val focusAmountInputNonce: Long = 0L
 )
 
 private data class UiControlState(
@@ -283,7 +293,12 @@ private data class UiControlState(
     val lastExportedSheet: GoogleSheetExportResult? = null,
     val reportMessage: String? = null,
     val reportErrorMessage: String? = null,
-    val defaultWalletId: String? = null
+    val defaultWalletId: String? = null,
+    val lockedGoalAllocationIds: Set<String> = emptySet(),
+    val insufficientFundsPrompt: InsufficientFundsDetails? = null,
+    val pendingWalletTransferToId: String? = null,
+    val selectedAlternativeWalletEvent: Pair<Long, String>? = null,
+    val focusAmountInputNonce: Long = 0L
 )
 
 private data class FinanceDataBundle(
@@ -380,8 +395,22 @@ class MainViewModel(
             localAvatarPhotoUri = appPreferences.getAvatarPhotoUri(),
             isDeviceOnline = initialOnlineState && !isOfflineMode,
             hasCompletedInitialCloudCheck = isOfflineMode,
-            defaultWalletId = appPreferences.getDefaultWalletId()
+            defaultWalletId = appPreferences.getDefaultWalletId(),
+            lockedGoalAllocationIds = appPreferences.getLockedGoalAllocationIds()
         )
+    )
+
+    private enum class ReservationKind { TX, TRANSFER, INVEST }
+
+    private data class PendingOutgoingReservation(
+        val dedupKey: String?,
+        val walletId: String,
+        val totalDebitRupiah: Long,
+        val kind: ReservationKind,
+        val primaryId: String,
+        val expectedTxAmount: Long? = null,
+        val feeTxId: String? = null,
+        val expiresAtMillis: Long
     )
 
     private val selectedFamilyIdFlow = MutableStateFlow<String?>(null)
@@ -389,6 +418,8 @@ class MainViewModel(
     private val recentlySyncedTxOverrides = MutableStateFlow<Map<String, Transaction>>(emptyMap())
     private val inFlightTransactionSaveIds = mutableSetOf<String>()
     private val transactionSaveLock = Any()
+    private val pendingOutgoingLock = Any()
+    private val pendingOutgoingReservations = mutableListOf<PendingOutgoingReservation>()
     private var sheetsAccessToken: String? = null
 
     private fun isCloudTransactionUpToDate(cloudTx: Transaction, overrideTx: Transaction): Boolean {
@@ -875,15 +906,66 @@ class MainViewModel(
             walletIdFilter = ctrl.dashboardWalletIdFilter
         )
         val summary = rawSummary.copy(trendPoints = enrichedTrendPoints)
+        val pendingOutgoingCounts = if (ctrl.isDemoMode || isOfflineMode) {
+            emptyMap()
+        } else {
+            localFull.core.transactions
+                .filter { tx ->
+                    val meta = syncMap[SyncMetadataEntity.key(SyncEntityType.TRANSACTION, tx.id)]
+                    tx.type == TransactionType.EXPENSE &&
+                        tx.isWalletAllocated &&
+                        meta?.ownerProfileId == currentUserId &&
+                        (meta.syncStatus == SyncRecordStatus.PENDING_SYNC || meta.syncStatus == SyncRecordStatus.FAILED)
+                }
+                .groupingBy { it.accountId }
+                .eachCount()
+        }
+        val txConflictsFromMap = ctrl.conflicts.values.filterIsInstance<ConflictPayloadPair.TxPair>()
+        val conflictMetaTxIds = if (ctrl.isDemoMode || isOfflineMode) {
+            emptySet()
+        } else {
+            localFull.syncMetaList
+                .filter {
+                    it.ownerProfileId == currentUserId &&
+                        it.entityType == SyncEntityType.TRANSACTION &&
+                        it.syncStatus == SyncRecordStatus.CONFLICT
+                }
+                .map { it.entityId }
+                .toSet()
+        }
+        val syncConflictWalletIds = buildSet {
+            txConflictsFromMap.forEach { pair ->
+                if (pair.local.accountId.isNotBlank()) add(pair.local.accountId)
+                if (pair.cloud.accountId.isNotBlank()) add(pair.cloud.accountId)
+            }
+            if (conflictMetaTxIds.isNotEmpty()) {
+                localFull.core.transactions
+                    .filter { it.id in conflictMetaTxIds && it.accountId.isNotBlank() }
+                    .forEach { add(it.accountId) }
+                cloudData.transactions
+                    .filter { it.id in conflictMetaTxIds && it.accountId.isNotBlank() }
+                    .forEach { add(it.accountId) }
+            }
+        }
+        val hasBalanceSyncConflict = !ctrl.isDemoMode && !isOfflineMode &&
+            (txConflictsFromMap.isNotEmpty() || conflictMetaTxIds.isNotEmpty())
+        val effectiveAllocations = activeData.goalAllocations.map { alloc ->
+            alloc.copy(
+                isLockedFromSpending = alloc.isLockedFromSpending || alloc.id in ctrl.lockedGoalAllocationIds
+            )
+        }
         val walletBalances = FinanceCalculator.calculateWalletBalances(
             wallets = activeWallets,
             transactions = activeData.transactions,
             transfers = activeData.walletTransfers,
             categories = categoryLookup,
-            goalAllocations = activeData.goalAllocations,
+            goalAllocations = effectiveAllocations,
             investmentTransactions = activeData.investmentTransactions,
             investmentAccounts = activeData.investmentAccounts,
-            referenceDay = ctrl.referenceDay
+            referenceDay = ctrl.referenceDay,
+            lockedGoalAllocationIds = ctrl.lockedGoalAllocationIds,
+            pendingSyncOutgoingWalletCounts = pendingOutgoingCounts,
+            syncConflictWalletIds = syncConflictWalletIds
         )
         val zakatSummary = ZakatCalculator.calculate(
             config = activeData.zakatConfig,
@@ -1130,7 +1212,7 @@ class MainViewModel(
             walletBalances = walletBalances,
             unallocatedSummary = unallocatedSummary,
             unallocatedTransactions = unallocatedTxs,
-            goalAllocations = activeData.goalAllocations,
+            goalAllocations = effectiveAllocations,
             goalUsages = activeData.goalUsages,
             walletReconciliations = activeData.walletReconciliations,
             zakatConfig = activeData.zakatConfig,
@@ -1138,7 +1220,13 @@ class MainViewModel(
             investmentAccounts = activeData.investmentAccounts,
             investmentTransactions = activeData.investmentTransactions,
             investmentValuations = activeData.investmentValuations,
-            investmentSummaries = investmentSummaries
+            investmentSummaries = investmentSummaries,
+            lockedGoalAllocationIds = ctrl.lockedGoalAllocationIds,
+            insufficientFundsPrompt = ctrl.insufficientFundsPrompt,
+            hasBalanceSyncConflict = hasBalanceSyncConflict,
+            pendingWalletTransferToId = ctrl.pendingWalletTransferToId,
+            selectedAlternativeWalletEvent = ctrl.selectedAlternativeWalletEvent,
+            focusAmountInputNonce = ctrl.focusAmountInputNonce
         )
     }.stateIn(
         scope = viewModelScope,
@@ -1152,7 +1240,8 @@ class MainViewModel(
             themePreference = appPreferences.getThemePreference(),
             isOfflineMode = isOfflineMode,
             isDeviceOnline = initialOnlineState && !isOfflineMode,
-            defaultWalletId = appPreferences.getDefaultWalletId()
+            defaultWalletId = appPreferences.getDefaultWalletId(),
+            lockedGoalAllocationIds = appPreferences.getLockedGoalAllocationIds()
         )
     )
 
@@ -1199,6 +1288,153 @@ class MainViewModel(
 
     fun dismissCloudMessages() {
         controlState.update { it.copy(cloudErrorMessage = null, cloudStatusMessage = null) }
+    }
+
+    fun dismissInsufficientFundsPrompt() {
+        controlState.update { it.copy(insufficientFundsPrompt = null) }
+    }
+
+    fun requestFundTransferToWallet(walletId: String) {
+        controlState.update {
+            it.copy(
+                insufficientFundsPrompt = null,
+                pendingWalletTransferToId = walletId
+            )
+        }
+    }
+
+    fun consumePendingWalletTransferToId() {
+        controlState.update { it.copy(pendingWalletTransferToId = null) }
+    }
+
+    fun selectAlternativeWalletForForm(walletId: String) {
+        controlState.update {
+            it.copy(
+                insufficientFundsPrompt = null,
+                selectedAlternativeWalletEvent = System.nanoTime() to walletId
+            )
+        }
+    }
+
+    fun requestEditAmountFromInsufficientFunds() {
+        controlState.update {
+            it.copy(
+                insufficientFundsPrompt = null,
+                focusAmountInputNonce = it.focusAmountInputNonce + 1L
+            )
+        }
+    }
+
+    fun toggleGoalAllocationLock(allocationId: String, locked: Boolean) {
+        if (allocationId.isBlank()) return
+        appPreferences.setGoalAllocationLocked(allocationId, locked)
+        val updatedSet = appPreferences.getLockedGoalAllocationIds()
+        controlState.update {
+            it.copy(
+                lockedGoalAllocationIds = updatedSet,
+                cloudStatusMessage = if (locked) {
+                    "Alokasi dana dikunci dari saldo yang bisa dibelanjakan."
+                } else {
+                    "Alokasi dana tetap virtual dan tidak memotong saldo belanja."
+                },
+                cloudErrorMessage = null
+            )
+        }
+    }
+
+    private fun validateAndReserveOutgoing(
+        walletId: String,
+        principalRupiah: Long,
+        feeRupiah: Long = 0L,
+        actionTitle: String,
+        editingExistingDebitRupiah: Long = 0L,
+        excludedDestinationWalletId: String? = null,
+        kind: ReservationKind = ReservationKind.TX,
+        primaryId: String,
+        expectedTxAmount: Long? = null,
+        feeTxId: String? = null,
+        dedupKey: String? = null
+    ): Boolean {
+        val currentState = uiState.value
+        val now = System.currentTimeMillis()
+        synchronized(pendingOutgoingLock) {
+            pendingOutgoingReservations.removeAll { res ->
+                now >= res.expiresAtMillis || when (res.kind) {
+                    ReservationKind.TX -> currentState.transactions.any { tx ->
+                        tx.id == res.primaryId &&
+                            tx.accountId == res.walletId &&
+                            (res.expectedTxAmount == null || tx.amountRupiah == res.expectedTxAmount)
+                    }
+                    ReservationKind.TRANSFER -> currentState.walletTransfers.any { it.id == res.primaryId } &&
+                        (res.feeTxId == null || currentState.transactions.any { it.id == res.feeTxId })
+                    ReservationKind.INVEST -> currentState.investmentTransactions.any { it.id == res.primaryId } &&
+                        (res.feeTxId == null || currentState.transactions.any { it.id == res.feeTxId })
+                }
+            }
+            if (!dedupKey.isNullOrBlank() && pendingOutgoingReservations.any { it.dedupKey == dedupKey }) {
+                return false
+            }
+            val inFlightReserved = pendingOutgoingReservations
+                .filter { it.walletId == walletId }
+                .sumOf { it.totalDebitRupiah }
+
+            val check = WalletBalanceValidator.validateOutgoing(
+                walletId = walletId,
+                principalRupiah = principalRupiah,
+                feeRupiah = feeRupiah,
+                actionTitle = actionTitle,
+                walletBalances = currentState.walletBalances,
+                editingExistingDebitRupiah = editingExistingDebitRupiah,
+                inFlightReservedRupiah = inFlightReserved,
+                excludedDestinationWalletId = excludedDestinationWalletId,
+                hasGlobalSyncConflict = currentState.hasBalanceSyncConflict
+            )
+            return when (check) {
+                is OutgoingBalanceCheckResult.Allowed -> {
+                    val netReserve = (principalRupiah + feeRupiah - editingExistingDebitRupiah.coerceAtLeast(0L))
+                        .coerceAtLeast(0L)
+                    pendingOutgoingReservations.add(
+                        PendingOutgoingReservation(
+                            dedupKey = dedupKey,
+                            walletId = walletId,
+                            totalDebitRupiah = netReserve,
+                            kind = kind,
+                            primaryId = primaryId,
+                            expectedTxAmount = expectedTxAmount,
+                            feeTxId = feeTxId,
+                            expiresAtMillis = now + 5_000L
+                        )
+                    )
+                    true
+                }
+                is OutgoingBalanceCheckResult.InvalidAmount -> {
+                    controlState.update { it.copy(cloudErrorMessage = check.message, cloudStatusMessage = null) }
+                    false
+                }
+                is OutgoingBalanceCheckResult.WalletNotFound -> {
+                    controlState.update { it.copy(cloudErrorMessage = check.message, cloudStatusMessage = null) }
+                    false
+                }
+                is OutgoingBalanceCheckResult.Blocked -> {
+                    val msg = when (check.details.blockReason) {
+                        WalletBalanceBlockReason.SYNC_CONFLICT_UNVERIFIED ->
+                            check.details.conflictMessage
+                        WalletBalanceBlockReason.LEGACY_NEGATIVE_BALANCE ->
+                            "Saldo dompet ${check.details.walletName} negatif dan perlu ditinjau sebelum transaksi keluar."
+                        WalletBalanceBlockReason.INSUFFICIENT_FUNDS ->
+                            "Saldo dompet ${check.details.walletName} tidak mencukupi."
+                    }
+                    controlState.update {
+                        it.copy(
+                            insufficientFundsPrompt = check.details,
+                            cloudErrorMessage = msg,
+                            cloudStatusMessage = null
+                        )
+                    }
+                    false
+                }
+            }
+        }
     }
 
     fun refreshDashboard() {
@@ -2023,7 +2259,11 @@ class MainViewModel(
             controlState.update { it.copy(cloudErrorMessage = "Nominal transfer harus lebih dari Rp0.") }
             return false
         }
-        val cleanFee = feeRupiah.coerceAtLeast(0L)
+        if (feeRupiah < 0L) {
+            controlState.update { it.copy(cloudErrorMessage = "Biaya admin transfer tidak boleh negatif.") }
+            return false
+        }
+        val cleanFee = feeRupiah
         val cleanGoalId = linkedGoalId?.takeIf { it.isNotBlank() }
         val isDemo = controlState.value.isDemoMode
         val transferId = "trf_${UUID.randomUUID().toString().take(8)}"
@@ -2046,6 +2286,18 @@ class MainViewModel(
                 linkedTransferId = transferId
             )
         } else null
+
+        val allowed = validateAndReserveOutgoing(
+            walletId = fromWalletId,
+            principalRupiah = amountRupiah,
+            feeRupiah = cleanFee,
+            actionTitle = if (cleanGoalId != null) "Transfer Dana Tujuan" else "Transfer Antar Dompet",
+            excludedDestinationWalletId = toWalletId,
+            kind = ReservationKind.TRANSFER,
+            primaryId = transferId,
+            feeTxId = feeTx?.id
+        )
+        if (!allowed) return false
 
         val transfer = WalletTransfer(
             id = transferId,
@@ -2413,6 +2665,35 @@ class MainViewModel(
             isWalletAllocated = true
         )
 
+        if (type == TransactionType.EXPENSE) {
+            val editingCredit = if (
+                existingTx != null &&
+                existingTx.type == TransactionType.EXPENSE &&
+                existingTx.isWalletAllocated &&
+                existingTx.accountId == accountId
+            ) {
+                existingTx.amountRupiah
+            } else {
+                0L
+            }
+            val allowed = validateAndReserveOutgoing(
+                walletId = accountId,
+                principalRupiah = amountRupiah,
+                actionTitle = "Pengeluaran (${selectedCat.name})",
+                editingExistingDebitRupiah = editingCredit,
+                kind = ReservationKind.TX,
+                primaryId = tx.id,
+                expectedTxAmount = tx.amountRupiah,
+                dedupKey = clientTransactionId?.takeIf { it.isNotBlank() }
+            )
+            if (!allowed) return false
+        } else if (!clientTransactionId.isNullOrBlank()) {
+            val dupAlreadyInFlight = synchronized(transactionSaveLock) {
+                tx.id in inFlightTransactionSaveIds
+            }
+            if (dupAlreadyInFlight) return false
+        }
+
         if (isDemo) {
             demoBundle.update { bundle ->
                 val updatedTxs = if (bundle.transactions.any { it.id == tx.id }) {
@@ -2496,9 +2777,9 @@ class MainViewModel(
         }
     }
 
-    fun approveRecurringProposal(proposal: RecurringDueProposal) {
+    fun approveRecurringProposal(proposal: RecurringDueProposal): Boolean {
         val template = proposal.templateTransaction
-        val freq = template.recurrenceFrequency ?: return
+        val freq = template.recurrenceFrequency ?: return false
         val today = controlState.value.referenceDay
         val recordedDate = minOf(proposal.dueEpochDay, today)
         val nextDue = DateUtils.nextRecurrenceEpochDay(proposal.dueEpochDay, freq)
@@ -2516,6 +2797,17 @@ class MainViewModel(
             nextDueEpochDay = null,
             isDemoData = controlState.value.isDemoMode
         )
+        if (template.type == TransactionType.EXPENSE) {
+            val allowed = validateAndReserveOutgoing(
+                walletId = template.accountId,
+                principalRupiah = template.amountRupiah,
+                actionTitle = "Transaksi Berulang (${proposal.categoryName})",
+                kind = ReservationKind.TX,
+                primaryId = approvedTx.id,
+                expectedTxAmount = approvedTx.amountRupiah
+            )
+            if (!allowed) return false
+        }
         val updatedTemplate = template.copy(nextDueEpochDay = nextDue)
 
         if (controlState.value.isDemoMode) {
@@ -2544,6 +2836,7 @@ class MainViewModel(
                 )
             }
         }
+        return true
     }
 
     fun skipRecurringProposal(proposal: RecurringDueProposal) {
@@ -2629,8 +2922,15 @@ class MainViewModel(
         minimumPaymentRupiah: Long? = null,
         sourceWalletId: String? = null,
         deductFromWalletOnCreate: Boolean = false
-    ) {
-        if (partyName.isBlank() || initialPrincipalRupiah <= 0L) return
+    ): Boolean {
+        if (partyName.isBlank()) {
+            controlState.update { it.copy(cloudErrorMessage = "Nama pihak wajib diisi.") }
+            return false
+        }
+        if (initialPrincipalRupiah <= 0L) {
+            controlState.update { it.copy(cloudErrorMessage = "Nominal pokok harus lebih dari Rp 0.") }
+            return false
+        }
         val isDemo = controlState.value.isDemoMode
         val existing = existingId?.let { id ->
             uiState.value.debtSummaries.firstOrNull { it.debt.id == id }?.debt
@@ -2656,6 +2956,18 @@ class MainViewModel(
                 isWalletAllocated = true
             )
         } else null
+
+        if (disburseTx != null) {
+            val allowed = validateAndReserveOutgoing(
+                walletId = disburseTx.accountId,
+                principalRupiah = initialPrincipalRupiah,
+                actionTitle = "Pemberian Pinjaman / Piutang (${partyName.trim()})",
+                kind = ReservationKind.TX,
+                primaryId = disburseTx.id,
+                expectedTxAmount = disburseTx.amountRupiah
+            )
+            if (!allowed) return false
+        }
 
         val item = DebtItem(
             id = debtId,
@@ -2708,6 +3020,7 @@ class MainViewModel(
                 }
             }
         }
+        return true
     }
 
     fun deleteDebt(debtId: String) {
@@ -2738,11 +3051,18 @@ class MainViewModel(
         alsoRecordTransaction: Boolean,
         accountId: String,
         interestOrFeeRupiah: Long = 0L
-    ) {
-        if (amountRupiah <= 0L) return
+    ): Boolean {
+        if (amountRupiah <= 0L) {
+            controlState.update { it.copy(cloudErrorMessage = "Nominal pembayaran harus lebih dari Rp 0.") }
+            return false
+        }
+        if (interestOrFeeRupiah < 0L) {
+            controlState.update { it.copy(cloudErrorMessage = "Bunga/biaya tidak boleh negatif.") }
+            return false
+        }
         val isDemo = controlState.value.isDemoMode
-        val cleanInterest = interestOrFeeRupiah.coerceAtLeast(0L)
-        val targetDebt = uiState.value.debtSummaries.firstOrNull { it.debt.id == debtId }?.debt ?: return
+        val cleanInterest = interestOrFeeRupiah
+        val targetDebt = uiState.value.debtSummaries.firstOrNull { it.debt.id == debtId }?.debt ?: return false
         val payment = DebtPayment(
             id = "dp_${UUID.randomUUID().toString().take(8)}",
             debtId = debtId,
@@ -2794,6 +3114,20 @@ class MainViewModel(
             )
         } else null
 
+        if (alsoRecordTransaction && isDebt && optionalTx != null) {
+            val allowed = validateAndReserveOutgoing(
+                walletId = accountId,
+                principalRupiah = amountRupiah,
+                feeRupiah = cleanInterest,
+                actionTitle = "Pembayaran Utang (${targetDebt.partyName})",
+                kind = ReservationKind.TX,
+                primaryId = optionalTx.id,
+                expectedTxAmount = optionalTx.amountRupiah,
+                feeTxId = optionalInterestTx?.id
+            )
+            if (!allowed) return false
+        }
+
         if (isDemo) {
             val extraTxs = listOfNotNull(optionalTx, optionalInterestTx)
             demoBundle.update { b ->
@@ -2842,6 +3176,7 @@ class MainViewModel(
                 }
             }
         }
+        return true
     }
 
     // --- Goals & Contributions ---
@@ -2918,8 +3253,11 @@ class MainViewModel(
         amountRupiah: Long,
         note: String,
         sourceAccountId: String? = null
-    ) {
-        if (amountRupiah <= 0L) return
+    ): Boolean {
+        if (amountRupiah <= 0L) {
+            controlState.update { it.copy(cloudErrorMessage = "Nominal setoran harus lebih dari Rp 0.") }
+            return false
+        }
         val isDemo = controlState.value.isDemoMode
         val today = controlState.value.referenceDay
         val goalTitle = uiState.value.goalSummaries.firstOrNull { it.goal.id == goalId }?.goal?.title ?: "Target Dana"
@@ -2945,6 +3283,18 @@ class MainViewModel(
                 nature = TransactionNature.GOAL_TRANSFER,
                 linkedGoalId = goalId
             )
+        }
+
+        if (transferTx != null) {
+            val allowed = validateAndReserveOutgoing(
+                walletId = transferTx.accountId,
+                principalRupiah = amountRupiah,
+                actionTitle = "Setoran Target ($goalTitle)",
+                kind = ReservationKind.TX,
+                primaryId = transferTx.id,
+                expectedTxAmount = transferTx.amountRupiah
+            )
+            if (!allowed) return false
         }
 
         if (isDemo) {
@@ -2979,6 +3329,7 @@ class MainViewModel(
                 }
             }
         }
+        return true
     }
 
     fun addGoalAllocation(
@@ -3076,6 +3427,17 @@ class MainViewModel(
                 isWalletAllocated = true
             )
         } else null
+        if (expenseTx != null) {
+            val allowed = validateAndReserveOutgoing(
+                walletId = walletId,
+                principalRupiah = amountRupiah,
+                actionTitle = "Pemakaian Dana Tujuan ($goalTitle)",
+                kind = ReservationKind.TX,
+                primaryId = expenseTx.id,
+                expectedTxAmount = expenseTx.amountRupiah
+            )
+            if (!allowed) return false
+        }
         val usage = GoalUsage(
             id = "guse_${UUID.randomUUID().toString().take(8)}",
             goalId = goalId,
@@ -3162,7 +3524,10 @@ class MainViewModel(
         dateEpochDay: Long = controlState.value.referenceDay,
         note: String
     ): Boolean {
-        if (amountRupiah <= 0L || walletId.isBlank()) return false
+        if (amountRupiah <= 0L || walletId.isBlank()) {
+            controlState.update { it.copy(cloudErrorMessage = "Nominal zakat harus lebih dari Rp 0 dan dompet wajib dipilih.") }
+            return false
+        }
         val isDemo = controlState.value.isDemoMode
         val tx = Transaction(
             id = "tx_zkt_${UUID.randomUUID().toString().take(8)}",
@@ -3176,6 +3541,15 @@ class MainViewModel(
             nature = TransactionNature.ZAKAT_PAYMENT,
             isWalletAllocated = true
         )
+        val allowed = validateAndReserveOutgoing(
+            walletId = walletId,
+            principalRupiah = amountRupiah,
+            actionTitle = "Pembayaran Zakat",
+            kind = ReservationKind.TX,
+            primaryId = tx.id,
+            expectedTxAmount = tx.amountRupiah
+        )
+        if (!allowed) return false
         if (isDemo) {
             demoBundle.update { it.copy(transactions = listOf(tx) + it.transactions) }
         } else {
@@ -3262,9 +3636,16 @@ class MainViewModel(
         dateEpochDay: Long = controlState.value.referenceDay,
         note: String
     ): Boolean {
-        if (amountRupiah <= 0L || investmentAccountId.isBlank() || walletId.isBlank()) return false
+        if (amountRupiah <= 0L || investmentAccountId.isBlank() || walletId.isBlank()) {
+            controlState.update { it.copy(cloudErrorMessage = "Nominal investasi harus lebih dari Rp 0 dan dompet wajib dipilih.") }
+            return false
+        }
+        if (feeRupiah < 0L) {
+            controlState.update { it.copy(cloudErrorMessage = "Biaya administrasi tidak boleh negatif.") }
+            return false
+        }
         val isDemo = controlState.value.isDemoMode
-        val cleanFee = if (kind == InvestmentTransactionKind.DEPOSIT) feeRupiah.coerceAtLeast(0L) else 0L
+        val cleanFee = if (kind == InvestmentTransactionKind.DEPOSIT) feeRupiah else 0L
         val itxId = "itx_${UUID.randomUUID().toString().take(8)}"
         val accName = uiState.value.investmentAccounts.firstOrNull { it.id == investmentAccountId }?.name ?: "Investasi"
         val feeTx = if (cleanFee > 0L) {
@@ -3282,6 +3663,19 @@ class MainViewModel(
                 linkedTransferId = itxId
             )
         } else null
+
+        if (kind == InvestmentTransactionKind.DEPOSIT) {
+            val allowed = validateAndReserveOutgoing(
+                walletId = walletId,
+                principalRupiah = amountRupiah,
+                feeRupiah = cleanFee,
+                actionTitle = "Setoran Investasi ($accName)",
+                kind = ReservationKind.INVEST,
+                primaryId = itxId,
+                feeTxId = feeTx?.id
+            )
+            if (!allowed) return false
+        }
 
         val itx = InvestmentTransaction(
             id = itxId,
@@ -3475,9 +3869,11 @@ class MainViewModel(
         itemsToConvert: List<ShoppingItem>,
         accountId: String,
         dateEpochDay: Long
-    ) {
+    ): Boolean {
         val eligible = itemsToConvert.filter { it.isPurchased && it.convertedTransactionId == null && it.estimatedPriceRupiah > 0L }
-        if (eligible.isEmpty()) return
+        if (eligible.isEmpty() || accountId.isBlank()) return false
+        val totalRequired = eligible.sumOf { it.estimatedPriceRupiah }
+        if (totalRequired <= 0L) return false
         val isDemo = controlState.value.isDemoMode
 
         val newTransactions = mutableListOf<Transaction>()
@@ -3503,6 +3899,17 @@ class MainViewModel(
                 updatedItemsMap[item.id] = item.copy(convertedTransactionId = txId)
             }
         }
+
+        val firstTx = newTransactions.firstOrNull() ?: return false
+        val allowed = validateAndReserveOutgoing(
+            walletId = accountId,
+            principalRupiah = totalRequired,
+            actionTitle = "Konversi Daftar Belanja (${eligible.size} item)",
+            kind = ReservationKind.TX,
+            primaryId = firstTx.id,
+            expectedTxAmount = firstTx.amountRupiah
+        )
+        if (!allowed) return false
 
         if (isDemo) {
             demoBundle.update { b ->
@@ -3531,6 +3938,7 @@ class MainViewModel(
                 }
             }
         }
+        return true
     }
 
     fun clearLocalData() {

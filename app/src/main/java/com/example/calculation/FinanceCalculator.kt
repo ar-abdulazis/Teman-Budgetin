@@ -689,7 +689,10 @@ object FinanceCalculator {
         goalAllocations: List<GoalAllocation> = emptyList(),
         investmentTransactions: List<InvestmentTransaction> = emptyList(),
         investmentAccounts: List<InvestmentAccount> = emptyList(),
-        referenceDay: Long = DateUtils.todayEpochDay()
+        referenceDay: Long = DateUtils.todayEpochDay(),
+        lockedGoalAllocationIds: Set<String> = emptySet(),
+        pendingSyncOutgoingWalletCounts: Map<String, Int> = emptyMap(),
+        syncConflictWalletIds: Set<String> = emptySet()
     ): List<WalletBalanceItem> {
         val walletNameMap = wallets.associate { it.id to it.name }
         val allCategories = categories + com.example.data.SampleFinanceData.systemTransferCategories
@@ -868,7 +871,15 @@ object FinanceCalculator {
                 .filter { it.walletId == wallet.id }
                 .sumOf { it.amountRupiah }
                 .coerceAtLeast(0L)
+            val lockedGoals = goalAllocations
+                .filter {
+                    it.walletId == wallet.id &&
+                        (it.isLockedFromSpending || it.id in lockedGoalAllocationIds)
+                }
+                .sumOf { it.amountRupiah }
+                .coerceAtLeast(0L)
             val freeBalance = currentBalance - earmarkedGoals
+            val spendableBalance = currentBalance - lockedGoals
             val discrepancy = wallet.lastActualBalanceRupiah?.let { it - currentBalance }
             val daysSinceCheck = wallet.lastReconciledEpochDay?.let { (referenceDay - it).coerceAtLeast(0L) }
             val needsReminder = !wallet.isArchived && (wallet.lastReconciledEpochDay == null || (daysSinceCheck != null && daysSinceCheck > 14L))
@@ -886,6 +897,11 @@ object FinanceCalculator {
                 historyEntries = historyChronological.asReversed(),
                 earmarkedForGoalsRupiah = earmarkedGoals,
                 availableUnallocatedBalanceRupiah = freeBalance,
+                lockedForGoalsRupiah = lockedGoals,
+                spendableBalanceRupiah = spendableBalance,
+                needsBalanceReview = currentBalance < 0L,
+                pendingSyncOutgoingCount = pendingSyncOutgoingWalletCounts[wallet.id] ?: 0,
+                hasBalanceSyncConflict = wallet.id in syncConflictWalletIds,
                 actualBalanceDiscrepancyRupiah = discrepancy,
                 daysSinceLastCheck = daysSinceCheck,
                 needsReconciliationReminder = needsReminder

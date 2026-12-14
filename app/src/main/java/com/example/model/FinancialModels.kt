@@ -190,9 +190,35 @@ data class WalletBalanceItem(
     val historyEntries: List<WalletHistoryEntry> = emptyList(),
     val earmarkedForGoalsRupiah: Long = 0L,
     val availableUnallocatedBalanceRupiah: Long = currentBalanceRupiah,
+    val lockedForGoalsRupiah: Long = 0L,
+    val spendableBalanceRupiah: Long = currentBalanceRupiah,
+    val needsBalanceReview: Boolean = currentBalanceRupiah < 0L,
+    val pendingSyncOutgoingCount: Int = 0,
+    val hasBalanceSyncConflict: Boolean = false,
     val actualBalanceDiscrepancyRupiah: Long? = null,
     val daysSinceLastCheck: Long? = null,
     val needsReconciliationReminder: Boolean = false
+)
+
+enum class WalletBalanceBlockReason {
+    INSUFFICIENT_FUNDS,
+    LEGACY_NEGATIVE_BALANCE,
+    SYNC_CONFLICT_UNVERIFIED
+}
+
+data class InsufficientFundsDetails(
+    val walletId: String,
+    val walletName: String,
+    val availableBalanceRupiah: Long,
+    val principalAmountRupiah: Long,
+    val feeAmountRupiah: Long = 0L,
+    val totalRequiredRupiah: Long,
+    val shortfallRupiah: Long,
+    val actionTitle: String,
+    val alternativeWallets: List<WalletBalanceItem> = emptyList(),
+    val canTransferFunds: Boolean = false,
+    val blockReason: WalletBalanceBlockReason = WalletBalanceBlockReason.INSUFFICIENT_FUNDS,
+    val conflictMessage: String? = null
 )
 
 data class WalletReconciliationLog(
@@ -339,7 +365,8 @@ data class GoalAllocation(
     val dateEpochDay: Long,
     val note: String = "",
     val isDemoData: Boolean = false,
-    val createdAtMillis: Long = System.currentTimeMillis()
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val isLockedFromSpending: Boolean = false
 )
 
 data class GoalUsage(

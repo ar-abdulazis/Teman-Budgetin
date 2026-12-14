@@ -110,7 +110,7 @@ fun BelanjaScreen(
     ) -> Unit,
     onTogglePurchased: (itemId: String) -> Unit,
     onDeleteShoppingItem: (itemId: String) -> Unit,
-    onConvertToExpense: (items: List<ShoppingItem>, accountId: String, dateEpochDay: Long) -> Unit,
+    onConvertToExpense: (items: List<ShoppingItem>, accountId: String, dateEpochDay: Long) -> Boolean,
     onDismissCloudMessages: () -> Unit = {},
     onRetrySync: () -> Unit = {},
     onOpenSyncCenter: () -> Unit = {},
@@ -176,9 +176,18 @@ fun BelanjaScreen(
     var periodInput by remember { mutableStateOf(selectedPeriod) }
     var itemError by remember { mutableStateOf<String?>(null) }
 
+    val activeWalletItems = remember(uiState.walletBalances) {
+        uiState.walletBalances.filter { !it.wallet.isArchived }
+    }
     var itemsToConvert by remember { mutableStateOf<List<ShoppingItem>?>(null) }
-    var convertAccountId by remember(uiState.accounts) {
-        mutableStateOf(uiState.accounts.firstOrNull()?.id ?: "")
+    var convertAccountId by remember(activeWalletItems, uiState.accounts) {
+        mutableStateOf(activeWalletItems.firstOrNull()?.wallet?.id ?: uiState.accounts.firstOrNull()?.id ?: "")
+    }
+    androidx.compose.runtime.LaunchedEffect(uiState.selectedAlternativeWalletEvent) {
+        val altId = uiState.selectedAlternativeWalletEvent?.second
+        if (!altId.isNullOrBlank() && itemsToConvert != null) {
+            convertAccountId = altId
+        }
     }
     var pendingDeleteItem by remember { mutableStateOf<ShoppingItem?>(null) }
 
@@ -336,10 +345,12 @@ fun BelanjaScreen(
                         text = "${targetList.size} barang yang sudah dibeli (total ${RupiahFormatter.format(totalConvert)}) akan dicatat ke Transaksi Pengeluaran pada tanggal ${DateUtils.formatShortDate(uiState.referenceDay)}.",
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Text("Pilih akun pengeluaran:", style = MaterialTheme.typography.labelSmall)
-                    uiState.accounts.forEach { acc ->
+                    Text("Pilih dompet pengeluaran:", style = MaterialTheme.typography.labelSmall)
+                    val walletOptions = activeWalletItems.map { it.wallet.toAccount() }.ifEmpty { uiState.accounts }
+                    walletOptions.forEach { acc ->
                         val selected = acc.id == convertAccountId
-                        Box(
+                        val bal = activeWalletItems.firstOrNull { it.wallet.id == acc.id }
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
@@ -347,13 +358,21 @@ fun BelanjaScreen(
                                 .background(if (selected) MaterialTheme.colorScheme.primary else finColors.sunkenSurface)
                                 .clickable { convertAccountId = acc.id }
                                 .padding(horizontal = 10.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.CenterStart
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = acc.name,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                             )
+                            if (bal != null) {
+                                Text(
+                                    text = RupiahFormatter.formatCompact(bal.spendableBalanceRupiah),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -361,8 +380,10 @@ fun BelanjaScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        onConvertToExpense(targetList, convertAccountId, uiState.referenceDay)
-                        itemsToConvert = null
+                        val ok = onConvertToExpense(targetList, convertAccountId, uiState.referenceDay)
+                        if (ok) {
+                            itemsToConvert = null
+                        }
                     },
                     modifier = Modifier.testTag("btn_confirm_convert_shopping")
                 ) { Text("Catat Pengeluaran", fontWeight = FontWeight.Bold) }

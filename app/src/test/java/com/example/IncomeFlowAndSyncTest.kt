@@ -13,6 +13,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -182,6 +185,7 @@ class IncomeFlowAndSyncTest {
     private lateinit var appPreferences: AppPreferences
     private lateinit var fakeCloud: FakeCloudFinanceGateway
     private lateinit var collectScope: CoroutineScope
+    private lateinit var viewModelStore: ViewModelStore
 
     @Before
     fun setup() {
@@ -195,11 +199,15 @@ class IncomeFlowAndSyncTest {
         appPreferences.setDemoMode(false)
         fakeCloud = FakeCloudFinanceGateway()
         collectScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        viewModelStore = ViewModelStore()
     }
 
     @After
     fun tearDown() {
         collectScope.cancel()
+        viewModelStore.clear()
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+        Thread.sleep(50)
         database.close()
     }
 
@@ -207,16 +215,22 @@ class IncomeFlowAndSyncTest {
         initialOnlineState: Boolean = true,
         isOfflineMode: Boolean = false
     ): MainViewModel {
-        val vm = MainViewModel(
-            firestoreRepository = fakeCloud,
-            appPreferences = appPreferences,
-            currentUserId = "uid_test_family",
-            currentUserDisplayName = "Budi Keluarga",
-            currentUserEmail = "budi@example.com",
-            localRepository = localRepository,
-            isOfflineMode = isOfflineMode,
-            initialOnlineState = initialOnlineState
-        )
+        val factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return MainViewModel(
+                    firestoreRepository = fakeCloud,
+                    appPreferences = appPreferences,
+                    currentUserId = "uid_test_family",
+                    currentUserDisplayName = "Budi Keluarga",
+                    currentUserEmail = "budi@example.com",
+                    localRepository = localRepository,
+                    isOfflineMode = isOfflineMode,
+                    initialOnlineState = initialOnlineState
+                ) as T
+            }
+        }
+        val vm = ViewModelProvider(viewModelStore, factory)["vm_${System.nanoTime()}", MainViewModel::class.java]
         collectScope.launch { vm.uiState.collect {} }
         return vm
     }

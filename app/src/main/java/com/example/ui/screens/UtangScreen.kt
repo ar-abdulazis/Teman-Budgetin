@@ -122,7 +122,7 @@ fun UtangScreen(
         minimumPaymentRupiah: Long?,
         sourceWalletId: String?,
         deductFromWalletOnCreate: Boolean
-    ) -> Unit,
+    ) -> Boolean,
     onRecordPayment: (
         debtId: String,
         amountRupiah: Long,
@@ -131,7 +131,7 @@ fun UtangScreen(
         alsoRecordTransaction: Boolean,
         accountId: String,
         interestOrFeeRupiah: Long
-    ) -> Unit,
+    ) -> Boolean,
     onDeleteDebt: (debtId: String) -> Unit,
     onDismissCloudMessages: () -> Unit = {},
     onRetrySync: () -> Unit = {},
@@ -210,6 +210,14 @@ fun UtangScreen(
         mutableStateOf(selectableWallets.firstOrNull()?.id ?: "")
     }
     var payError by remember { mutableStateOf<String?>(null) }
+
+    androidx.compose.runtime.LaunchedEffect(uiState.selectedAlternativeWalletEvent) {
+        val altId = uiState.selectedAlternativeWalletEvent?.second
+        if (!altId.isNullOrBlank() && selectableWallets.any { it.id == altId }) {
+            if (showDebtDialog) sourceWalletId = altId
+            if (paymentTargetDebt != null) selectedAccountId = altId
+        }
+    }
 
     var pendingDeleteDebt by remember { mutableStateOf<DebtSummaryItem?>(null) }
 
@@ -505,7 +513,7 @@ fun UtangScreen(
                         } else if (editingDebt == null && kindInput == DebtKind.RECEABLE && deductWalletOnCreate && sourceWalletId.isBlank()) {
                             debtFormError = "Pilih dompet sumber terlebih dahulu."
                         } else {
-                            onSaveDebt(
+                            val ok = onSaveDebt(
                                 editingDebt?.debt?.id,
                                 kindInput,
                                 partyInput,
@@ -520,7 +528,9 @@ fun UtangScreen(
                                 if (deductWalletOnCreate) sourceWalletId else null,
                                 deductWalletOnCreate
                             )
-                            showDebtDialog = false
+                            if (ok) {
+                                showDebtDialog = false
+                            }
                         }
                     },
                     modifier = Modifier.testTag("btn_save_debt")
@@ -653,7 +663,7 @@ fun UtangScreen(
                         if (err != null) payError = err
                         else if (dateErr != null) payError = dateErr
                         else {
-                            onRecordPayment(
+                            val ok = onRecordPayment(
                                 target.debt.id,
                                 payAmountInput.toLong(),
                                 payDateEpochDay,
@@ -662,7 +672,9 @@ fun UtangScreen(
                                 selectedAccountId,
                                 payInterestInput.toLongOrNull() ?: 0L
                             )
-                            paymentTargetDebt = null
+                            if (ok) {
+                                paymentTargetDebt = null
+                            }
                         }
                     },
                     modifier = Modifier.testTag("btn_confirm_debt_payment")

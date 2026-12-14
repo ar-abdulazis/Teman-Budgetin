@@ -69,6 +69,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -141,6 +142,8 @@ fun DompetScreen(
     onSetDefaultWallet: (String?) -> Unit = {},
     initialSelectedWalletId: String? = null,
     initialOpenUnallocated: Boolean = false,
+    initialTransferToWalletId: String? = null,
+    onConsumeTransferPrefill: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val finColors = LocalFinanceColors.current
@@ -165,6 +168,16 @@ fun DompetScreen(
     var reconcilingWalletItem by remember { mutableStateOf<WalletBalanceItem?>(null) }
     var showUnallocatedDialog by remember(initialOpenUnallocated) { mutableStateOf(initialOpenUnallocated) }
     var showArchivedSection by remember { mutableStateOf(false) }
+    var transferPrefillToWalletId by remember { mutableStateOf<String?>(null) }
+
+    val incomingTransferTarget = initialTransferToWalletId ?: uiState.pendingWalletTransferToId
+    LaunchedEffect(incomingTransferTarget, activeWallets.size) {
+        if (!incomingTransferTarget.isNullOrBlank() && activeWallets.size >= 2) {
+            transferPrefillToWalletId = incomingTransferTarget
+            showTransferDialog = true
+            onConsumeTransferPrefill()
+        }
+    }
 
     val selectedWalletItem = remember(selectedWalletId, uiState.walletBalances) {
         selectedWalletId?.let { id -> uiState.walletBalances.firstOrNull { it.wallet.id == id } }
@@ -193,12 +206,19 @@ fun DompetScreen(
             activeWalletItems = activeWalletItems,
             goalSummaries = uiState.goalSummaries,
             referenceDay = uiState.referenceDay,
-            onDismiss = { showTransferDialog = false },
+            initialToWalletId = transferPrefillToWalletId,
+            selectedAlternativeWalletEvent = uiState.selectedAlternativeWalletEvent,
+            onDismiss = {
+                showTransferDialog = false
+                transferPrefillToWalletId = null
+            },
             onConfirm = { fromId, toId, amount, date, note, fee, goalId ->
                 val ok = onRecordTransfer(fromId, toId, amount, date, note, fee, goalId)
                 if (ok) {
                     showTransferDialog = false
+                    transferPrefillToWalletId = null
                 }
+                ok
             }
         )
     }
@@ -654,6 +674,19 @@ private fun WalletSummaryCard(
                                         .padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
+                            if (item.needsBalanceReview) {
+                                Text(
+                                    text = "Perlu ditinjau",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = finColors.expense,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(finColors.warningContainer)
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                        .testTag("wallet_review_badge_${wallet.id}")
+                                )
+                            }
                         }
                     }
                 }
@@ -671,7 +704,21 @@ private fun WalletSummaryCard(
                 }
             }
 
-            if (item.earmarkedForGoalsRupiah > 0L) {
+            if (item.needsBalanceReview) {
+                Text(
+                    text = "Saldo negatif tercatat sebelumnya — transaksi keluar baru diblokir hingga saldo mencukupi atau direkonsiliasi.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = finColors.expense
+                )
+            }
+
+            if (item.lockedForGoalsRupiah > 0L) {
+                Text(
+                    text = "Dikunci untuk tujuan: ${RupiahFormatter.format(item.lockedForGoalsRupiah)} • Bisa dibelanjakan: ${RupiahFormatter.format(item.spendableBalanceRupiah)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = finColors.info
+                )
+            } else if (item.earmarkedForGoalsRupiah > 0L) {
                 Text(
                     text = "Dialokasikan virtual ke tujuan: ${RupiahFormatter.format(item.earmarkedForGoalsRupiah)} • Saldo bebas: ${RupiahFormatter.format(item.availableUnallocatedBalanceRupiah)}",
                     style = MaterialTheme.typography.labelSmall,
@@ -782,6 +829,9 @@ private fun WalletDetailSheet(
                         if (wallet.isArchived) {
                             ArchiveStampBadge(label = "Diarsipkan", accentColor = finColors.warning)
                         }
+                        if (item.needsBalanceReview) {
+                            ArchiveStampBadge(label = "Perlu ditinjau", accentColor = finColors.expense)
+                        }
                     }
                 }
                 Text(
@@ -789,6 +839,16 @@ private fun WalletDetailSheet(
                     style = TabularAmountLarge,
                     color = if (item.currentBalanceRupiah >= 0L) MaterialTheme.colorScheme.onSurface else finColors.expense
                 )
+            }
+
+            if (item.needsBalanceReview) {
+                SoftNeumorphicInset(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Dompet ini bersaldo negatif sebelum aturan validasi diterapkan. Riwayat lama tetap utuh, namun transaksi keluar baru diblokir sampai saldo mencukupi atau Anda melakukan pencocokan saldo.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = finColors.expense
+                    )
+                }
             }
 
             if (wallet.note.isNotBlank()) {
@@ -806,10 +866,15 @@ private fun WalletDetailSheet(
                     DetailMetricRow("Pengeluaran di dompet", "- ${RupiahFormatter.format(item.totalExpenseRupiah)}", finColors.expense)
                     DetailMetricRow("Transfer masuk", "+ ${RupiahFormatter.format(item.totalTransferInRupiah)}", finColors.info)
                     DetailMetricRow("Transfer keluar", "- ${RupiahFormatter.format(item.totalTransferOutRupiah)}", MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (item.earmarkedForGoalsRupiah > 0L) {
+                    if (item.earmarkedForGoalsRupiah > 0L || item.lockedForGoalsRupiah > 0L) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                        DetailMetricRow("Dialokasikan virtual tujuan", RupiahFormatter.format(item.earmarkedForGoalsRupiah), finColors.info)
-                        DetailMetricRow("Saldo bebas tersedia", RupiahFormatter.format(item.availableUnallocatedBalanceRupiah))
+                        if (item.earmarkedForGoalsRupiah > 0L) {
+                            DetailMetricRow("Dialokasikan virtual tujuan", RupiahFormatter.format(item.earmarkedForGoalsRupiah), finColors.info)
+                        }
+                        if (item.lockedForGoalsRupiah > 0L) {
+                            DetailMetricRow("Dikunci untuk tujuan", RupiahFormatter.format(item.lockedForGoalsRupiah), finColors.warning)
+                        }
+                        DetailMetricRow("Saldo siap dibelanjakan", RupiahFormatter.format(item.spendableBalanceRupiah))
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                     if (wallet.lastActualBalanceRupiah != null) {
@@ -1237,6 +1302,8 @@ private fun WalletTransferDialog(
     activeWalletItems: List<WalletBalanceItem>,
     goalSummaries: List<com.example.model.GoalSummaryItem>,
     referenceDay: Long,
+    initialToWalletId: String? = null,
+    selectedAlternativeWalletEvent: Pair<Long, String>? = null,
     onDismiss: () -> Unit,
     onConfirm: (
         fromWalletId: String,
@@ -1246,17 +1313,47 @@ private fun WalletTransferDialog(
         note: String,
         feeRupiah: Long,
         linkedGoalId: String?
-    ) -> Unit
+    ) -> Boolean
 ) {
+    val finColors = LocalFinanceColors.current
     val activeWallets = remember(activeWalletItems) { activeWalletItems.map { it.wallet } }
-    var fromId by remember(activeWallets) { mutableStateOf(activeWallets.firstOrNull()?.id ?: "") }
-    var toId by remember(activeWallets) { mutableStateOf(activeWallets.getOrNull(1)?.id ?: "") }
+    val resolvedToId = remember(initialToWalletId, activeWallets) {
+        initialToWalletId?.takeIf { id -> activeWallets.any { it.id == id } }
+            ?: activeWallets.getOrNull(1)?.id
+            ?: ""
+    }
+    var fromId by remember(activeWallets, resolvedToId) {
+        val preferredSource = activeWalletItems
+            .firstOrNull { it.wallet.id != resolvedToId && it.spendableBalanceRupiah > 0L }?.wallet?.id
+            ?: activeWallets.firstOrNull { it.id != resolvedToId }?.id
+            ?: activeWallets.firstOrNull()?.id
+            ?: ""
+        mutableStateOf(preferredSource)
+    }
+    var toId by remember(activeWallets, resolvedToId) {
+        val target = if (resolvedToId == fromId) {
+            activeWallets.firstOrNull { it.id != fromId }?.id ?: ""
+        } else {
+            resolvedToId
+        }
+        mutableStateOf(target)
+    }
     var amountText by remember { mutableStateOf("") }
     var feeText by remember { mutableStateOf("") }
     var selectedGoalId by remember { mutableStateOf<String?>(null) }
     var dateEpochDay by remember { mutableLongStateOf(referenceDay) }
     var note by remember { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selectedAlternativeWalletEvent) {
+        val altId = selectedAlternativeWalletEvent?.second
+        if (!altId.isNullOrBlank() && activeWallets.any { it.id == altId }) {
+            fromId = altId
+            if (toId == altId) {
+                toId = activeWallets.firstOrNull { it.id != altId }?.id ?: ""
+            }
+        }
+    }
 
     if (showDatePicker) {
         val state = rememberDatePickerState(initialSelectedDateMillis = dateEpochDay * 86_400_000L)
@@ -1316,8 +1413,17 @@ private fun WalletTransferDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(item.wallet.name, style = MaterialTheme.typography.labelLarge)
-                        Text(RupiahFormatter.format(item.currentBalanceRupiah), style = TabularAmountSmall)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(item.wallet.name, style = MaterialTheme.typography.labelLarge)
+                            if (item.needsBalanceReview) {
+                                Text("Perlu ditinjau", style = MaterialTheme.typography.labelSmall, color = finColors.expense)
+                            }
+                        }
+                        Text(
+                            text = RupiahFormatter.format(item.spendableBalanceRupiah),
+                            style = TabularAmountSmall,
+                            color = if (item.needsBalanceReview) finColors.expense else MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
 

@@ -155,6 +155,16 @@ class AppPreferences(context: Context) {
         }.apply()
     }
 
+    fun getLockedGoalAllocationIds(): Set<String> =
+        (prefs.getStringSet(KEY_LOCKED_GOAL_ALLOCATIONS, emptySet()) ?: emptySet()).toSet()
+
+    fun setGoalAllocationLocked(allocationId: String, locked: Boolean) {
+        if (allocationId.isBlank()) return
+        val current = (prefs.getStringSet(KEY_LOCKED_GOAL_ALLOCATIONS, emptySet()) ?: emptySet()).toMutableSet()
+        if (locked) current.add(allocationId) else current.remove(allocationId)
+        prefs.edit().putStringSet(KEY_LOCKED_GOAL_ALLOCATIONS, current).apply()
+    }
+
     fun clearLocalProfileSettingsOnly() {
         prefs.edit()
             .remove(KEY_LOCAL_DISPLAY_NAME)
@@ -184,5 +194,6 @@ class AppPreferences(context: Context) {
         private const val KEY_PENDING_EMAIL_LINK = "pending_email_link"
         private const val KEY_MERGED_DECIDED_UIDS = "merged_decided_uids"
         private const val KEY_DEFAULT_WALLET_ID = "default_wallet_id"
+        private const val KEY_LOCKED_GOAL_ALLOCATIONS = "locked_goal_allocation_ids"
     }
 }
